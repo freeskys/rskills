@@ -11,7 +11,7 @@ Run the bundled validator from the current workspace. Use the directory containi
 python3 "<skill-directory>/scripts/validate.py" --repo .
 ```
 
-Both variants run the same Git repository checks from Claude Code, Codex, OpenCode, Antigravity, Pi, and Kilo Code. The global validator checks Claude Code and Codex routing and setup, ECC references in OpenCode, and RTK on the audit shell's `PATH`. Antigravity, Pi, and Kilo Code can launch the shared checks. Report what the validator checked and any additional skill availability confirmed in the affected agent.
+Both variants run the same Git repository checks from Claude Code, Codex, OpenCode, Antigravity, Pi, and Kilo Code. Automated global routing and skill setup checks cover Claude Code and Codex. The audit also checks RTK on the audit shell's `PATH`. Report what the validator checked and any additional skill availability confirmed in the affected agent.
 
 If the user names a repository, pass its path with `--repo`. Use `--global-only` or `--repo-only` when the user requests that scope.
 

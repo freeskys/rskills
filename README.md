@@ -66,8 +66,7 @@ You can run either variant from Claude Code, Codex, OpenCode, Antigravity, Pi, o
 | Scope | Global checks |
 | --- | --- |
 | Claude Code and Codex | Saved `Skill routing` tables, plugin and skill settings, and the additional Orca checks when selected |
-| OpenCode | ECC references in saved configuration only |
-| Antigravity, Pi, and Kilo Code | Shared audit entry points. Their own global settings are outside the audit scope. |
+| OpenCode, Antigravity, Pi, and Kilo Code | Shared audit entry points. Automated global routing and skill setup checks cover Claude Code and Codex. |
 | Audit shell | RTK availability on `PATH` |
 
 ### Workflow routing
@@ -96,7 +95,6 @@ The workflow guidance applies to Claude Code, Codex, OpenCode, Antigravity, Pi, 
 - **RTK** must be available on the audit shell's `PATH`. Use it for routine shell output and use `rtk bypass <command>` for exact output or full diagnostics.
 - **Ponytail** is required across all six agents. Use the core skill to keep changes small while honoring required tests, reviews, and workflow steps. Its review and audit skills are available on request. The automated global audit checks for an enabled plugin or a global skill file in Claude Code and Codex.
 - **Claude Code skill overrides** disable `_gstack-command`, `office-hours`, `autoplan`, and `gstack-ship`. They limit `plan-eng-review`, `plan-ceo-review`, and `review` to explicit invocation.
-- **ECC** is flagged in saved Claude Code and Codex plugin or marketplace configuration and in OpenCode configuration.
 
 Missing RTK on `PATH` or missing Ponytail setup in Claude Code or Codex fails the automated global audit in either variant. Confirm live skill discovery in the affected agent when possible.
 
