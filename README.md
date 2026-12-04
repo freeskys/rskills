@@ -117,3 +117,7 @@ You can choose the Orca variant from any of the six supported agents. It applies
 Both variants report pass, fail, and warning counts with findings. Ask in the agent chat for a global-only or repository-only audit when you want a narrower scope. A repository-only audit skips the global requirements above.
 
 If a required tool, plugin, or skill is missing, the agent offers to enable, repair, or install it for the affected agent. It identifies the source and scope, asks for approval before making changes, and reruns the audit after applying approved fixes.
+
+## License
+
+MIT License - see the [LICENSE](LICENSE) file for details.
