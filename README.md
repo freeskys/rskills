@@ -2,7 +2,33 @@
 
 An opinionated collection of agent skills, straight from my own setup.
 
-## Install all skills
+## Quick start
+
+Paste this into Claude Code, Codex, OpenCode, Antigravity, Pi, or Kilo Code. The default is `base`. Change it to `orca` to add Orca orchestration.
+
+```text
+Set up rskills in this agent. Workflow: base.
+
+I authorize you to install and enable the missing skills below at user scope
+for this agent. Reuse existing installations and complete the steps you can.
+
+1. Use the Skills CLI to install rskills-standardize-agent-behavior from
+   https://github.com/freeskys/rskills. For orca, also install
+   rskills-standardize-agent-behavior-with-orca from that repository.
+2. Install Superpowers from https://github.com/obra/superpowers and core
+   Ponytail from https://github.com/DietrichGebert/ponytail. Follow their
+   instructions for this agent, or use the Skills CLI for the skills directly
+   if the agent has no dedicated installer.
+3. For orca, install orca-cli and orchestration from
+   https://github.com/stablyai/orca via the Skills CLI or Orca skills registry.
+4. Verify skill discovery and run the selected rskills audit. If a permission,
+   plugin dialog, or restart blocks setup, tell me the exact next step.
+   Report remaining repository or tool setup and ask before changing it.
+```
+
+The setup prompt installs skills for your current agent. Some agents require you to confirm a plugin install or start a fresh session before the skills appear.
+
+## Install rskills from the CLI
 
 With Node.js 22.20 or later, run this command to install every skill in this repository for Claude Code, Codex, OpenCode, Antigravity, Pi, and Kilo Code. The `--global` flag makes the skills available across projects. See the [Skills CLI installation guide](https://github.com/vercel-labs/skills#install-a-skill).
 
@@ -15,7 +41,7 @@ To install only the base skill, replace `--skill '*'` with `--skill rskills-stan
 
 ## Standardize agent behavior
 
-Choose a skill, then open the repository you want to check in a new agent session.
+After setup, open the repository you want to check and run the audit for your workflow.
 
 - **Base** audits Superpowers, supported global agent settings, and repository conventions. It leaves the choice of multi-task execution workflow to you. [Base skill instructions](skills/rskills-standardize-agent-behavior/SKILL.md)
 - **With Orca** adds checks for the Orca execution owner, workflow sections, matching model tiers, and installed Orca skills. [Orca skill instructions](skills/rskills-standardize-agent-behavior-with-orca/SKILL.md)
@@ -23,23 +49,13 @@ Choose a skill, then open the repository you want to check in a new agent sessio
 | Agent | Base | With Orca |
 | --- | --- | --- |
 | [Claude Code](https://code.claude.com/docs/en/skills) | `/rskills-standardize-agent-behavior` | `/rskills-standardize-agent-behavior-with-orca` |
-| [Codex](https://learn.chatgpt.com/docs/build-skills#how-chatgpt-and-codex-use-skills) | Base chat prompt | Orca chat prompt |
-| [OpenCode](https://opencode.ai/docs/skills/) | Base chat prompt | Orca chat prompt |
-| [Antigravity](https://antigravity.google/docs/skills) | Base chat prompt | Orca chat prompt |
+| [Codex](https://learn.chatgpt.com/docs/build-skills#how-chatgpt-and-codex-use-skills) | Ask for the base skill | Ask for the Orca skill |
+| [OpenCode](https://opencode.ai/docs/skills/) | Ask for the base skill | Ask for the Orca skill |
+| [Antigravity](https://antigravity.google/docs/skills) | Ask for the base skill | Ask for the Orca skill |
 | [Pi](https://docs.pi.dev/latest/skills#understand-how-skills-load) | `/skill:rskills-standardize-agent-behavior` | `/skill:rskills-standardize-agent-behavior-with-orca` |
-| [Kilo Code](https://kilo.ai/docs/customize/skills) | `/rskills-standardize-agent-behavior` or the base chat prompt | `/rskills-standardize-agent-behavior-with-orca` or the Orca chat prompt |
+| [Kilo Code](https://kilo.ai/docs/customize/skills) | `/rskills-standardize-agent-behavior` or ask for the base skill | `/rskills-standardize-agent-behavior-with-orca` or ask for the Orca skill |
 
-**Base chat prompt**
-
-```text
-Use the rskills-standardize-agent-behavior skill to audit this repository.
-```
-
-**Orca chat prompt**
-
-```text
-Use the rskills-standardize-agent-behavior-with-orca skill to audit this repository.
-```
+In chat, ask the agent to audit the repository with `rskills-standardize-agent-behavior` or `rskills-standardize-agent-behavior-with-orca`.
 
 ## What the skills standardize
 
