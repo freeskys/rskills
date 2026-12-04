@@ -43,9 +43,20 @@ Use the rskills-standardize-agent-behavior-with-orca skill to audit this reposit
 
 ## What the skills standardize
 
+### Audit coverage by agent
+
+You can run either variant from Claude Code, Codex, OpenCode, Antigravity, Pi, or Kilo Code. The same repository checks apply in all six. Global check coverage depends on the settings the validator can inspect, regardless of which agent launches the audit.
+
+| Scope | Global checks |
+| --- | --- |
+| Claude Code and Codex | Saved `Skill routing` tables, plugin and skill settings, and the additional Orca checks when selected |
+| OpenCode | ECC references in saved configuration only |
+| Antigravity, Pi, and Kilo Code | Shared audit entry points. Their own global settings are outside the audit scope. |
+| Audit shell | RTK availability on `PATH` |
+
 ### Workflow routing
 
-Both variants check the `Skill routing` tables in the global Claude Code and Codex instructions. Explicit assignments take priority. When ownership is unclear, choose the applicable Superpowers skill first.
+The routing guidance applies in every agent that runs the skill. Explicit assignments take priority. When ownership is unclear, choose the applicable Superpowers skill first.
 
 | Stage | Owner |
 | --- | --- |
@@ -63,13 +74,15 @@ Both variants check the `Skill routing` tables in the global Claude Code and Cod
 
 ### Required tools and global settings
 
-- **Superpowers** must have one enabled plugin in each of Claude Code and Codex.
+The workflow guidance applies to Claude Code, Codex, OpenCode, Antigravity, Pi, and Kilo Code. For setup beyond the automated coverage above, confirm the required skills in the affected agent and report their availability separately.
+
+- **Superpowers** is the default workflow toolkit across all six agents. The automated global audit expects one enabled Superpowers plugin in each of Claude Code and Codex. Use the supported installation method for the affected agent.
 - **RTK** must be available on the audit shell's `PATH`. Use it for routine shell output and use `rtk bypass <command>` for exact output or full diagnostics.
-- **Ponytail** must be configured as an enabled plugin or present as a global skill for both Claude Code and Codex. Use the core skill to keep changes small while honoring required tests, reviews, and workflow steps. Its review and audit skills are available on request.
+- **Ponytail** is required across all six agents. Use the core skill to keep changes small while honoring required tests, reviews, and workflow steps. Its review and audit skills are available on request. The automated global audit checks for an enabled plugin or a global skill file in Claude Code and Codex.
 - **Claude Code skill overrides** disable `_gstack-command`, `office-hours`, `autoplan`, and `gstack-ship`. They limit `plan-eng-review`, `plan-ceo-review`, and `review` to explicit invocation.
 - **ECC** is flagged in saved Claude Code and Codex plugin or marketplace configuration and in OpenCode configuration.
 
-Missing RTK or Ponytail fails the global audit in either variant. The global checks inspect saved settings and known skill paths. Confirm live skill discovery in the affected agent when possible.
+Missing RTK on `PATH` or missing Ponytail setup in Claude Code or Codex fails the automated global audit in either variant. Confirm live skill discovery in the affected agent when possible.
 
 ### Repository conventions
 
@@ -78,6 +91,8 @@ Missing RTK or Ponytail fails the global audit in either variant. The global che
 - **Plans and specs** in `docs/superpowers/plans/` and `docs/superpowers/specs/` carry a status line directly below the title. The accepted tags are `> **Status: NOT IMPLEMENTED.**`, `> **Status: IN PROGRESS.**`, and `> **Status: IMPLEMENTED.**`. A missing or invalid tag produces a warning.
 
 ### Additional checks with Orca
+
+You can choose the Orca variant from any of the six supported agents. It applies the same Orca routing guidance and checks the saved Claude Code and Codex setup.
 
 - Orca orchestration owns plans with two or more tasks.
 - The global Claude Code and Codex instructions both include `Plan execution (Orca)`. Their `Plan, review` and `Execute` rows have matching Claude and Codex model IDs and effort values.

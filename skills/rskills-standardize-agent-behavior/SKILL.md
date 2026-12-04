@@ -11,7 +11,9 @@ Run the bundled validator from the current workspace. Use the directory containi
 python3 "<skill-directory>/scripts/validate.py" --repo .
 ```
 
-This checks the global settings and the Git repository containing the current directory. If the user names a repository, pass its path with `--repo`. Use `--global-only` or `--repo-only` when the user requests that scope.
+Both variants run the same Git repository checks from Claude Code, Codex, OpenCode, Antigravity, Pi, and Kilo Code. The global validator checks Claude Code and Codex routing and setup, ECC references in OpenCode, and RTK on the audit shell's `PATH`. Antigravity, Pi, and Kilo Code can launch the shared checks. Report what the validator checked and any additional skill availability confirmed in the affected agent.
+
+If the user names a repository, pass its path with `--repo`. Use `--global-only` or `--repo-only` when the user requests that scope.
 
 The base audit leaves the choice of multi-task execution workflow to the user.
 
@@ -27,7 +29,7 @@ When a check finds drift, explain the smallest proposed edit and request approva
 
 ## Install missing workflow skills
 
-Check the affected agent's plugin or skill list when available. The validator checks saved plugin settings and known global skill paths. A session's list only confirms availability for that agent. If you cannot inspect the affected agent's list, report session discovery as unverified and offer installation if the user confirms the dependency is missing. The global audit requires an `rtk` executable on the current `PATH` and a configured Ponytail plugin or global skill file for both Claude Code and Codex. Report missing required setup as a failure. These checks are skipped for repository-only audits.
+Use these installation and verification steps for all six supported agents. Check the affected agent's plugin or skill list when available. A session's list only confirms availability for that agent. If you cannot inspect that list, report session discovery as unverified and offer installation if the user confirms the dependency is missing. The automated global audit requires an `rtk` executable on the current `PATH` and a configured Ponytail plugin or global skill file for both Claude Code and Codex. Report missing required setup as a failure in the checks that cover it. These checks are skipped for repository-only audits.
 
 Offer to enable, repair, or install each missing prerequisite the selected workflow or repository requires, including RTK, Ponytail, and any required skills surfaced by the active agent. Resolve each item for the affected agent only. Use the repository's canonical source for repo-specific skills and agents. For example, offer `gen-test` or `security-reviewer` when the repository explicitly requires them and they are unavailable. If the source is unclear, ask the user to identify it.
 
@@ -38,6 +40,6 @@ Offer to enable, repair, or install each missing prerequisite the selected workf
 | `G-ponytail` | Check for the core `ponytail` skill in the affected agent. If unavailable, offer to enable an existing copy or install it through the upstream method for that agent. [Ponytail installation](https://github.com/DietrichGebert/ponytail#install) |
 | Repository skill is missing or mislinked | Restore the repository's canonical copy from its tracked files or maintainer-approved source. Follow its local layout for harness links. `gen-test` applies where the repository uses it. |
 
-- **Claude Code** uses `/plugin install superpowers@claude-plugins-official` for a new installation from the official marketplace. **Codex** uses Plugins in the app or `/plugins` in the CLI. Select Superpowers from the approved marketplace. [Superpowers installation](https://github.com/obra/superpowers#installation)
+For a new Superpowers installation, **Claude Code** uses `/plugin install superpowers@claude-plugins-official` from the official marketplace. **Codex** uses Plugins in the app or `/plugins` in the CLI. For **OpenCode, Antigravity, Pi, and Kilo Code**, check the upstream instructions for the affected agent and offer a supported installation if available. [Superpowers installation](https://github.com/obra/superpowers#installation)
 
 Before making changes, show the dependency name, source, target agent, and installation scope. Ask which fixes the user wants to apply. After approval, use the supported installer or the approved local fix and rerun the same audit. Confirm discovery in a fresh agent session when possible. If the installer requires the user's interaction, give the exact menu or command and report that installation is pending.

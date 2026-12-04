@@ -15,7 +15,7 @@ python3 "<base-skill-directory>/scripts/validate.py" --repo . --with-orca
 
 If the validator rejects `--with-orca`, ask the user to update both skills from the rskills repository and retry.
 
-Run this command once for both sets of checks. The Orca checks verify the multi-task plan execution owner, the Orca plan execution sections and matching model tiers, and the `orca-cli` and `orchestration` skills for Claude Code and Codex. Keep `--with-orca` when applying the base skill's scope options or rerunning after approved fixes.
+Run this command once for both sets of checks. The Orca workflow guidance applies when invoked from Claude Code, Codex, OpenCode, Antigravity, Pi, or Kilo Code. The automated Orca checks inspect the saved Claude Code and Codex setup for the multi-task plan execution owner, Orca plan execution sections, matching model tiers, and the `orca-cli` and `orchestration` skills. In OpenCode, Antigravity, Pi, and Kilo Code, confirm the skills through the affected agent's discovery when available and report that separately. Keep `--with-orca` when applying the base skill's scope options or rerunning after approved fixes.
 
 ## Resolve missing Orca skills
 
