@@ -17,6 +17,12 @@ If the validator rejects `--with-orca`, ask the user to update both skills from 
 
 Run this command once for both sets of checks. The Orca workflow guidance applies when invoked from Claude Code, Codex, OpenCode, Antigravity, Pi, or Kilo Code. The automated Orca checks inspect the saved Claude Code and Codex setup for the multi-task plan execution owner, Orca plan execution sections, matching model tiers, and the `orca-cli` and `orchestration` skills. In OpenCode, Antigravity, Pi, and Kilo Code, confirm the skills through the affected agent's discovery when available and report that separately. Keep `--with-orca` when applying the base skill's scope options or rerunning after approved fixes.
 
+## Apply model choices in Orca
+
+The audit checks that the global Claude Code and Codex model tiers match. The coordinator applies repository model overrides from `## Workflow models` in `AGENTS.md` when resolving the three roles. To change an override, invoke `rskills-changes-model` in the target repository.
+
+Use the resolved Planning model for the interactive coordinator. For implementation and review, pass each role's harness and model to the Orca worker launch, including the selected effort when explicit and supported. Check catalog and launch support on the worker's execution host. Apply the Review choice to both per-task and whole-branch review, following any independent-vendor rule in the active workflow.
+
 ## Resolve missing Orca skills
 
 For `G-orca-skills`, repair a missing or broken link if a trusted local copy is already available. Otherwise, propose installing each missing skill from the Orca registry for the affected agent. Follow the base skill's approval instructions before applying either fix.
