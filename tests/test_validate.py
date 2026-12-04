@@ -6,6 +6,7 @@ Run: python3 -m unittest discover -s tests
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -52,12 +53,13 @@ def good_home(home):
             "plan-eng-review": "user-invocable-only", "plan-ceo-review": "user-invocable-only",
             "review": "user-invocable-only",
         },
-        "enabledPlugins": {"superpowers@claude-plugins-official": True},
+        "enabledPlugins": {"superpowers@claude-plugins-official": True, "ponytail@ponytail": True},
         "extraKnownMarketplaces": {},
     }))
     write(home / ".codex/config.toml",
           '[plugins."superpowers@claude-plugins-official"]\nenabled = true\n\n'
           '[plugins."superpowers@openai-curated"]\nenabled = false\n')
+    write(home / ".agents/skills/ponytail/SKILL.md", "---\nname: ponytail\n---\n")
     for skill in ("orca-cli", "orchestration"):
         write(home / ".agents/skills" / skill / "SKILL.md", f"---\nname: {skill}\n---\n")
         link = home / ".claude/skills" / skill
@@ -80,20 +82,24 @@ class ValidateTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(self.tmp.name)
         self.home, self.repo = root / "home", root / "repo"
+        self.bin = root / "bin"
+        write(self.bin / "rtk", "#!/bin/sh\n")
+        (self.bin / "rtk").chmod(0o755)
+        (self.bin / "git").symlink_to(shutil.which("git"))
         good_home(self.home)
         good_repo(self.repo)
 
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_validate(self):
-        env = dict(os.environ, HOME=str(self.home))
-        r = subprocess.run([sys.executable, str(SCRIPT), "--repo", str(self.repo)],
+    def run_validate(self, *args):
+        env = dict(os.environ, HOME=str(self.home), PATH=str(self.bin))
+        r = subprocess.run([sys.executable, str(SCRIPT), "--repo", str(self.repo), *args],
                            env=env, capture_output=True, text=True)
-        return r.returncode, r.stdout
+        return r.returncode, r.stdout + r.stderr
 
-    def assert_fails(self, check_id):
-        code, out = self.run_validate()
+    def assert_fails(self, check_id, *args):
+        code, out = self.run_validate(*args)
         self.assertEqual(code, 1, out)
         failed = {line.split()[1] for line in out.splitlines() if line.startswith("FAIL")}
         self.assertEqual(failed, {check_id}, out)
@@ -103,6 +109,61 @@ class ValidateTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertNotIn("FAIL", out)
         self.assertNotIn("WARN", out)
+        self.assertIn("PASS  G-rtk", out)
+        self.assertIn("PASS  G-ponytail", out)
+
+    def test_missing_tools_fail_global_checks_in_both_variants(self):
+        (self.bin / "rtk").unlink()
+        (self.home / ".agents/skills/ponytail/SKILL.md").unlink()
+        for flags in ((), ("--with-orca",)):
+            with self.subTest(flags=flags):
+                code, out = self.run_validate(*flags)
+                self.assertEqual(code, 1, out)
+                failed = {line.split()[1] for line in out.splitlines() if line.startswith("FAIL")}
+                self.assertEqual(failed, {"G-rtk", "G-ponytail"}, out)
+                self.assertIn("FAIL  G-ponytail  Codex", out)
+                self.assertNotIn("FAIL  G-ponytail  Claude Code", out)
+
+        code, out = self.run_validate("--repo-only")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("G-rtk", out)
+        self.assertNotIn("G-ponytail", out)
+
+    def test_ponytail_plugin_is_recognized_in_codex(self):
+        (self.home / ".agents/skills/ponytail/SKILL.md").unlink()
+        config = self.home / ".codex/config.toml"
+        original = config.read_text()
+        for header in ('[plugins."ponytail@ponytail"]', "  [ plugins . 'ponytail@ponytail' ]"):
+            with self.subTest(header=header):
+                write(config, original + f"\n{header}\nenabled = true\n")
+                code, out = self.run_validate()
+                self.assertEqual(code, 0, out)
+                self.assertIn("PASS  G-ponytail", out)
+
+    def test_base_setup_passes_without_orca(self):
+        routing = "## Skill routing\n\n" + OWNERS.replace("Orca orchestration (see Plan execution)", "Local execution")
+        write(self.home / ".claude/CLAUDE.md", routing)
+        write(self.home / ".codex/AGENTS.md", routing)
+        (self.home / ".agents/skills/orca-cli/SKILL.md").unlink()
+        (self.home / ".agents/skills/orchestration/SKILL.md").unlink()
+        code, out = self.run_validate()
+        self.assertEqual(code, 0, out)
+        self.assertIn("PASS  G-claude-routing", out)
+        self.assertIn("PASS  R-agents", out)
+        self.assertNotIn("Orca", out)
+        self.assertNotIn("G-orca-skills", out)
+        self.assertNotIn("G-model-sync", out)
+
+    def test_orca_setup_passes_with_original_checks(self):
+        code, out = self.run_validate("--with-orca")
+        self.assertEqual(code, 0, out)
+        self.assertIn("PASS  G-model-sync", out)
+        self.assertIn("PASS  G-orca-skills", out)
+        self.assertIn("PASS  R-agents", out)
+
+    def test_orca_section_required_in_orca_mode(self):
+        write(self.home / ".codex/AGENTS.md", ROUTING.split("## Plan execution (Orca)")[0])
+        self.assert_fails("G-codex-routing", "--with-orca")
 
     def test_missing_claude_routing(self):
         write(self.home / ".claude/CLAUDE.md", "# me\n")
@@ -114,15 +175,15 @@ class ValidateTest(unittest.TestCase):
 
     def test_model_ids_out_of_sync(self):
         write(self.home / ".codex/AGENTS.md", "@RTK.md\n\n" + ROUTING.replace("gpt-6-luna", "gpt-6-old"))
-        self.assert_fails("G-model-sync")
+        self.assert_fails("G-model-sync", "--with-orca")
 
     def test_model_tier_row_missing(self):
         write(self.home / ".codex/AGENTS.md", ROUTING.rsplit("| Execute |", 1)[0])
-        self.assert_fails("G-model-sync")
+        self.assert_fails("G-model-sync", "--with-orca")
 
     def test_orca_owner_drift(self):
         write(self.home / ".codex/AGENTS.md", ROUTING.replace("Orca orchestration", "Local execution"))
-        self.assert_fails("G-codex-routing")
+        self.assert_fails("G-codex-routing", "--with-orca")
 
     def test_skill_override_missing(self):
         p = self.home / ".claude/settings.json"
@@ -142,6 +203,7 @@ class ValidateTest(unittest.TestCase):
         self.assertNotIn("SECRET123", out)
 
     def test_invalid_settings_shape(self):
+        (self.home / ".claude/skills/ponytail").symlink_to("../../.agents/skills/ponytail")
         write(self.home / ".claude/settings.json", "[]")
         self.assert_fails("G-skill-overrides")
 
@@ -172,7 +234,7 @@ class ValidateTest(unittest.TestCase):
     def test_missing_claude_superpowers(self):
         path = self.home / ".claude/settings.json"
         settings = json.loads(path.read_text())
-        settings["enabledPlugins"].clear()
+        del settings["enabledPlugins"]["superpowers@claude-plugins-official"]
         write(path, json.dumps(settings))
         self.assert_fails("G-claude-superpowers")
 
@@ -189,15 +251,15 @@ class ValidateTest(unittest.TestCase):
 
     def test_orca_skill_missing_in_claude(self):
         (self.home / ".claude/skills/orchestration").unlink()
-        self.assert_fails("G-orca-skills")
-        _, out = self.run_validate()
+        self.assert_fails("G-orca-skills", "--with-orca")
+        _, out = self.run_validate("--with-orca")
         self.assertIn("Claude Code: missing orchestration", out)
         self.assertNotIn("Codex: missing orchestration", out)
 
     def test_orca_skill_broken_in_both_agents(self):
         (self.home / ".agents/skills/orca-cli/SKILL.md").unlink()
-        self.assert_fails("G-orca-skills")
-        _, out = self.run_validate()
+        self.assert_fails("G-orca-skills", "--with-orca")
+        _, out = self.run_validate("--with-orca")
         self.assertIn("Claude Code: missing orca-cli", out)
         self.assertIn("Codex: missing orca-cli", out)
 

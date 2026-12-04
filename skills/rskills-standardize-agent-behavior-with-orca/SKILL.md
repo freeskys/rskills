@@ -1,0 +1,24 @@
+---
+name: rskills-standardize-agent-behavior-with-orca
+description: Use when the user selects rskills-standardize-agent-behavior-with-orca or explicitly asks to include Orca orchestration in their Superpowers and repository workflow audit.
+---
+
+# Standardize agent behavior with Orca
+
+From the directory containing this skill, look for `../rskills-standardize-agent-behavior/SKILL.md`. If the two skills are installed in different locations, find `rskills-standardize-agent-behavior` in the agent's skill list. Follow the base skill's workflow defaults, reporting, and installation guidance. If the base skill is missing, offer to install both variants from the rskills repository for the affected agent and wait for approval before installing.
+
+From the current workspace, run the base skill's bundled validator with `--with-orca`.
+
+```sh
+python3 "<base-skill-directory>/scripts/validate.py" --repo . --with-orca
+```
+
+If the validator rejects `--with-orca`, ask the user to update both skills from the rskills repository and retry.
+
+Run this command once for both sets of checks. The Orca checks verify the multi-task plan execution owner, the Orca plan execution sections and matching model tiers, and the `orca-cli` and `orchestration` skills for Claude Code and Codex. Keep `--with-orca` when applying the base skill's scope options or rerunning after approved fixes.
+
+## Resolve missing Orca skills
+
+For `G-orca-skills`, repair a missing or broken link if a trusted local copy is already available. Otherwise, propose installing each missing skill from the Orca registry for the affected agent. Follow the base skill's approval instructions before applying either fix.
+
+Use the version-matched Orca executable specified by the workspace, such as `"$ORCA_CLI_BIN_DIR/orca"`. Preview the installation with its `skills install --skill <missing-name> --agent <claude-code-or-codex> --dry-run` command. Substitute the reported skill and agent. Add `--skill` again when both skills are missing for that agent. If the CLI is unavailable, use Orca's Skills page or the registry fallback. [Orca skills registry](https://orca.dev/docs/cli/skills)
