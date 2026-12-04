@@ -1,0 +1,322 @@
+#!/usr/bin/env python3
+"""Check that the global agent config and a repository follow the agreed approach.
+
+Usage: python3 validate.py [--repo DIR] [--global-only | --repo-only]
+Prints PASS, FAIL and WARN findings and exits 1 when any check fails.
+Reports locations and expected settings without printing raw config values.
+"""
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+# The approach, as data. Change it here when the approach changes.
+SKILL_OVERRIDES = {
+    "_gstack-command": "off",
+    "office-hours": "off",
+    "autoplan": "off",
+    "gstack-ship": "off",
+    "plan-eng-review": "user-invocable-only",
+    "plan-ceo-review": "user-invocable-only",
+    "review": "user-invocable-only",
+}
+ROUTING_SECTION = "## Skill routing"
+ORCA_SECTION = "## Plan execution (Orca)"
+STAGE_OWNERS = {
+    "New feature or behavior change": ("superpowers:brainstorming", "superpowers:writing-plans"),
+    "Execute a plan with 2+ tasks": ("Orca orchestration",),
+    "Execute a single-task plan": ("superpowers:executing-plans",),
+    "Bug, failing test, unexpected behavior": ("superpowers:systematic-debugging",),
+    "New code": ("superpowers:test-driven-development",),
+    "Tests for existing code": ("gen-test",),
+    "Review": ("superpowers:requesting-code-review", "superpowers:receiving-code-review"),
+    "Claim work is done or passing": ("superpowers:verification-before-completion",),
+    "Finish a branch": ("superpowers:finishing-a-development-branch",),
+    "Write or edit a skill": ("superpowers:writing-skills",),
+    "Security review": ("security-reviewer",),
+    "Explore code": ("CodeGraph",),
+}
+TIER_ROWS = ("| Plan, review |", "| Execute |")
+# Repo skills that shadow a superpowers stage owner or change the agent's voice.
+CLASHING_SKILLS = {
+    "tdd-workflow", "security-review", "verification-loop", "code-review",
+    "brainstorming", "writing-plans", "executing-plans", "systematic-debugging",
+    "test-driven-development", "verification-before-completion",
+}
+CLASHING_PREFIXES = ("caveman", "cavecrew")
+POINTER_FILES = ("CLAUDE.md", "GEMINI.md", "QWEN.md")  # first line @AGENTS.md
+POINTER_MAX_LINES = 20
+CURSORRULES_MAX_LINES = 5
+STATUS_LINE = re.compile(r"^> \*\*Status: (NOT IMPLEMENTED|IN PROGRESS|IMPLEMENTED)\.\*\*")
+ECC_WORD = re.compile(r"\becc\b", re.IGNORECASE)
+CODEX_SUPERPOWERS = re.compile(
+    r'^\[plugins\."superpowers@[^"\n]+"\][^\n]*\n(.*?)(?=^[ \t]*\[|\Z)', re.M | re.S
+)
+
+
+class Report:
+    def __init__(self):
+        self.counts = {"PASS": 0, "FAIL": 0, "WARN": 0}
+
+    def add(self, level, check, message):
+        self.counts[level] += 1
+        print(f"{level:<5} {check}  {message}")
+
+    def check(self, check, problems, ok_message, level="FAIL"):
+        if problems:
+            for p in problems:
+                self.add(level, check, p)
+        else:
+            self.add("PASS", check, ok_message)
+
+
+def read(path):
+    try:
+        return path.read_text()
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def section(text, heading):
+    match = re.search(rf"^{re.escape(heading)}[ \t]*\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+    return match[1] if match else None
+
+
+def routing_problems(path, routing):
+    owners = {}
+    for line in routing.splitlines():
+        cells = line.split("|")
+        if len(cells) >= 4 and not cells[0].strip():
+            owners[cells[1].strip()] = cells[2]
+    if "Review after a task" in owners:
+        owners["Review"] = owners["Review after a task"]
+    return [
+        f"{path}: the owner for '{stage}' should include {', '.join(expected)}"
+        for stage, expected in STAGE_OWNERS.items()
+        if not all(owner in owners.get(stage, "") for owner in expected)
+    ]
+
+
+def tier_ids(text):
+    rows = {}
+    for line in text.splitlines():
+        for row in TIER_ROWS:
+            if line.startswith(row):
+                rows[row] = re.findall(r"`([^`]+)`", line)
+    return rows
+
+
+def matching_lines(path, pattern):
+    text = read(path) or ""
+    return [f"{path}:{n}" for n, line in enumerate(text.splitlines(), 1) if pattern.search(line)]
+
+
+def check_superpowers(r, check, path, enabled_count):
+    if enabled_count == 0:
+        r.add("FAIL", check, f"{path}: enable or install Superpowers through the agent's plugin manager")
+    elif enabled_count > 1:
+        r.add("FAIL", check, f"{path}: multiple Superpowers plugins are enabled; keep one")
+    else:
+        r.add("PASS", check, f"{path}: one Superpowers plugin is enabled in settings")
+
+
+def check_orca_skills(r, home):
+    skill_roots = {
+        "Claude Code": (home / ".claude/skills",),
+        "Codex": (home / ".agents/skills", home / ".codex/skills"),
+    }
+    missing = [
+        f"{agent}: missing {name} (looked in {', '.join(map(str, roots))}); use the Orca skills registry"
+        for agent, roots in skill_roots.items()
+        for name in ("orca-cli", "orchestration")
+        if not any((root / name / "SKILL.md").is_file() for root in roots)
+    ]
+    r.check("G-orca-skills", missing, "orca-cli and orchestration have global skill files for Claude Code and Codex")
+
+
+def global_checks(r, home):
+    claude_md, codex_md = home / ".claude/CLAUDE.md", home / ".codex/AGENTS.md"
+    orca_sections = []
+    for check, path in (("G-claude-routing", claude_md), ("G-codex-routing", codex_md)):
+        text = read(path) or ""
+        routing, orca = section(text, ROUTING_SECTION), section(text, ORCA_SECTION)
+        orca_sections.append(orca)
+        problems = [f"{path} has no '{heading}' section"
+                    for heading, body in ((ROUTING_SECTION, routing), (ORCA_SECTION, orca)) if body is None]
+        if routing is not None:
+            problems.extend(routing_problems(path, routing))
+        r.check(check, problems, f"{path} has the expected stage owners and Orca section")
+
+    if None not in orca_sections:
+        a, b = (tier_ids(body) for body in orca_sections)
+        problems = [f"model tier row '{row.strip('| ')}' is missing, incomplete, or differs in {claude_md} and {codex_md}"
+                    for row in TIER_ROWS if len(a.get(row, [])) != 3 or a.get(row) != b.get(row)]
+        r.check("G-model-sync", problems, "model tiers match in both files")
+
+    settings_path = home / ".claude/settings.json"
+    try:
+        settings = json.loads(read(settings_path) or "")
+        if not isinstance(settings, dict):
+            raise ValueError
+    except ValueError:
+        r.add("FAIL", "G-skill-overrides", f"{settings_path} must be a readable JSON object")
+        settings = {}
+    else:
+        overrides = settings.get("skillOverrides")
+        problems = [
+            f"{settings_path}: skillOverrides.{name} should be {want!r}"
+            for name, want in SKILL_OVERRIDES.items()
+            if not isinstance(overrides, dict) or overrides.get(name) != want
+        ]
+        r.check("G-skill-overrides", problems, "gstack and review skills are restricted")
+        enabled = settings.get("enabledPlugins", {})
+        enabled_count = sum(name.startswith("superpowers@") and active is True
+                            for name, active in enabled.items()) if isinstance(enabled, dict) else 0
+        check_superpowers(r, "G-claude-superpowers", settings_path, enabled_count)
+
+    problems = []
+    enabled = settings.get("enabledPlugins", {})
+    if isinstance(enabled, dict) and any(k.startswith("ecc@") and v for k, v in enabled.items()):
+        problems.append(f"{settings_path}: enabledPlugins enables an ECC plugin")
+    marketplaces = settings.get("extraKnownMarketplaces", {})
+    if isinstance(marketplaces, dict) and "ecc" in marketplaces:
+        problems.append(f"{settings_path}: extraKnownMarketplaces.ecc is present")
+    installed = read(home / ".claude/plugins/installed_plugins.json") or ""
+    if re.search(r'"[^"]*@ecc"', installed):
+        problems.append(f"{home}/.claude/plugins/installed_plugins.json lists an @ecc plugin")
+    problems += [f"{loc}: ECC section in Codex config" for loc in
+                 matching_lines(home / ".codex/config.toml", re.compile(r'^\[(plugins\."ecc@|marketplaces\.ecc\]|hooks\.state\."ecc@)'))]
+    for name in ("opencode.json", "opencode.jsonc"):
+        problems += [f"{loc}: mentions ECC" for loc in matching_lines(home / ".config/opencode" / name, ECC_WORD)]
+    r.check("G-no-ecc", problems, "ECC is not installed for Claude, Codex or OpenCode")
+
+    codex_config = home / ".codex/config.toml"
+    plugin_sections = CODEX_SUPERPOWERS.findall(read(codex_config) or "")
+    enabled_count = sum(bool(re.search(r"^[ \t]*enabled[ \t]*=[ \t]*true[ \t]*(?:#.*)?$", block, re.M))
+                        for block in plugin_sections)
+    check_superpowers(r, "G-codex-superpowers", codex_config, enabled_count)
+    check_orca_skills(r, home)
+
+
+def is_ignored(repo, rel):
+    return subprocess.run(["git", "-C", str(repo), "check-ignore", "-q", rel], capture_output=True).returncode == 0
+
+
+def skill_names(repo):
+    names = set()
+    for d in (repo / ".agents/skills", repo / ".claude/skills"):
+        if d.is_dir():
+            names |= {p.name for p in d.iterdir() if p.is_dir()}
+    return names
+
+
+def skill_link_problems(repo):
+    agents, claude = repo / ".agents/skills", repo / ".claude/skills"
+    if claude.is_symlink():
+        return [] if claude.resolve() == agents.resolve() else [f"{claude} links somewhere other than .agents/skills"]
+    problems = []
+    if agents.is_dir():
+        for p in sorted(agents.iterdir()):
+            if not p.is_dir():
+                continue
+            if p.is_symlink():
+                problems.append(f".agents/skills/{p.name} is a link; the canonical copy belongs in .agents/skills")
+                continue
+            link = claude / p.name
+            if not link.is_symlink():
+                problems.append(f".claude/skills/{p.name} is " + ("a copy, not a link" if link.exists() else "missing")
+                                + f"; link it to ../../.agents/skills/{p.name}")
+            elif link.resolve() != p.resolve():
+                problems.append(f".claude/skills/{p.name} does not resolve to .agents/skills/{p.name}")
+    if claude.is_dir():
+        for p in sorted(claude.iterdir()):
+            if p.is_dir() and not p.is_symlink() and not (agents / p.name).exists():
+                problems.append(f".claude/skills/{p.name} is a copy with no canonical .agents/skills/{p.name}")
+    return problems
+
+
+def repo_checks(r, repo):
+    agents_md = read(repo / "AGENTS.md")
+    if agents_md is None:
+        r.add("FAIL", "R-agents", f"{repo}/AGENTS.md is missing")
+    else:
+        r.add("PASS", "R-agents", "AGENTS.md exists")
+        has_rule = re.search(r"^#+ Plans and Specs", agents_md, re.M)
+        r.check("R-status-rule", [] if has_rule else ["AGENTS.md has no 'Plans and Specs — Status Tags' section"],
+                "AGENTS.md has the plan/spec status-tag rule")
+
+    problems = []
+    for name in POINTER_FILES:
+        text = read(repo / name)
+        if text is None:
+            if name == "CLAUDE.md":
+                problems.append("CLAUDE.md is missing; create it with '@AGENTS.md'")
+            continue
+        lines = text.splitlines()
+        first = next((line.strip() for line in lines if line.strip()), "")
+        if first != "@AGENTS.md":
+            problems.append(f"{name}:1 does not start with '@AGENTS.md'")
+        elif len(lines) > POINTER_MAX_LINES:
+            problems.append(f"{name} has {len(lines)} lines; keep only harness notes (max {POINTER_MAX_LINES})")
+    cursor = read(repo / ".cursorrules")
+    if cursor is not None:
+        if "AGENTS.md" not in cursor:
+            problems.append(".cursorrules needs a pointer to AGENTS.md")
+        line_count = len(cursor.splitlines())
+        if line_count > CURSORRULES_MAX_LINES:
+            problems.append(f".cursorrules has {line_count} lines; keep the pointer file within {CURSORRULES_MAX_LINES}")
+    r.check("R-pointers", problems, "harness files point to AGENTS.md")
+
+    if (repo / ".agents/skills").exists() or (repo / ".claude/skills").exists():
+        r.check("R-skill-links", skill_link_problems(repo), "skills are canonical in .agents/skills with .claude/skills links")
+        ignored = [d for d in (".agents/skills", ".claude/skills") if (repo / d).exists() and is_ignored(repo, d)]
+        r.check("R-skills-tracked", [f"{d} is ignored by git, so the skills are not shared" for d in ignored],
+                "skill folders are tracked", level="WARN")
+
+    clashing = sorted(n for n in skill_names(repo) if n in CLASHING_SKILLS or n.startswith(CLASHING_PREFIXES))
+    r.check("R-clashing-skills", [f"skill '{n}' clashes with the superpowers stage owners; remove it" for n in clashing],
+            "no repo skill clashes with superpowers")
+
+    untagged = []
+    for sub in ("plans", "specs"):
+        d = repo / "docs/superpowers" / sub
+        for p in sorted(d.glob("*.md")) if d.is_dir() else []:
+            head = [line for line in (read(p) or "").splitlines() if line.strip()][:2]
+            if len(head) < 2 or not head[0].startswith("# ") or not STATUS_LINE.match(head[1]):
+                untagged.append(f"{p.relative_to(repo)} needs a status line directly under its title")
+    r.check("R-plan-status", untagged, "every plan and spec has a status line below its title", level="WARN")
+
+
+def git_root(path):
+    r = subprocess.run(["git", "-C", str(path), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    return Path(r.stdout.strip()) if r.returncode == 0 else None
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--repo", default=".", help="repository to check (default: the current one)")
+    scope = ap.add_mutually_exclusive_group()
+    scope.add_argument("--global-only", action="store_true")
+    scope.add_argument("--repo-only", action="store_true")
+    args = ap.parse_args()
+
+    r = Report()
+    if not args.repo_only:
+        global_checks(r, Path(os.path.expanduser("~")))
+    if not args.global_only:
+        repo = git_root(Path(args.repo))
+        if repo is None:
+            r.add("WARN", "R-repo", f"{args.repo} is not in a git repository; repository checks skipped")
+        else:
+            print(f"repo: {repo}")
+            repo_checks(r, repo)
+    c = r.counts
+    print(f"\n{c['PASS']} passed, {c['FAIL']} failed, {c['WARN']} warnings")
+    return 1 if c["FAIL"] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
