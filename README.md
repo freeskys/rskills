@@ -1,6 +1,6 @@
 # rskills
 
-Personal agent skills maintained in this repository.
+An opinionated collection of agent skills, straight from my own setup.
 
 ## Install all skills
 
