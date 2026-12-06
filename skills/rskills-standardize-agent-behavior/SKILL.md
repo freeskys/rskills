@@ -33,6 +33,20 @@ Report the repository, the pass/fail/warning counts, and each finding with its f
 
 When a check finds drift, explain the smallest proposed edit and request approval for it. Apply only the edits the user approves, then rerun the same check. A request to run the validator authorizes the audit only. For an untagged plan or spec, verify implementation in the repository before proposing a status.
 
+## Opt-in sequence diagram rule
+
+Offer this optional addition to the repository's `AGENTS.md` when its `Plans and Specs` guidance does not already include it. Show the proposed text and ask for approval before editing. Insert it under the existing `## Plans and Specs` heading, or create that heading if absent. Treat the standalone marker as the installed check; do not add a second copy when it is present.
+
+```markdown
+<!-- rskills:superpowers-sequence-diagrams -->
+For behavior changes, include a `## Sequence diagram` section in each spec and plan, using inline Mermaid to show the relevant runtime flow. `brainstorming` generates the spec's runtime sequence before presenting the spec for approval; `writing-plans` generates task handoff sequences before plan self-review. Orca plans derive sequences from each task's `Consumes` and `Produces` interfaces and include applicable review gates. Keep diagram scope to changed behavior and use no renderer or extra skill invocation. If a document has no runtime interaction to show, include a one-line `Omitted: <reason>` beneath `## Sequence diagram` (for example, `Omitted: documentation-only change; no runtime behavior changes.` or `Omitted: single-task plan; the task has no runtime handoff.`).
+
+Example: a spec for a client request and response shows `Client -> API -> Store` and the response path.
+Example: an Orca plan shows each task handoff from its consumed interface to its produced interface, including review gates between dependent tasks.
+```
+
+The rule is opt-in and applies only after the user approves adding it to the repository instructions. It preserves the existing choice of when to write a document and the approval handoffs owned by `brainstorming` and `writing-plans`.
+
 ## Install missing workflow skills
 
 Use these installation and verification steps for all six supported agents. Check the affected agent's plugin or skill list when available. A session's list only confirms availability for that agent. If you cannot inspect that list, report session discovery as unverified and offer installation if the user confirms the dependency is missing. The automated global audit requires an `rtk` executable on the current `PATH` and a configured Ponytail plugin or global skill file for both Claude Code and Codex. Report missing required setup as a failure in the checks that cover it. These checks are skipped for repository-only audits.
