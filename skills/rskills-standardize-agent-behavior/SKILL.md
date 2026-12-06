@@ -35,14 +35,34 @@ When a check finds drift, explain the smallest proposed edit and request approva
 
 ## Opt-in sequence diagram rule
 
-Offer this optional addition to the repository's `AGENTS.md` when its `Plans and Specs` guidance does not already include it. Show the proposed text and ask for approval before editing. Insert it under the existing `## Plans and Specs` heading, or create that heading if absent. Treat the standalone marker as the installed check; do not add a second copy when it is present.
+Offer this optional addition to the repository's `AGENTS.md` when its `Plans and Specs` guidance does not already include it. Show the proposed text and ask for approval before editing. Insert it under the existing heading whose title begins `Plans and Specs` (including a qualified title such as `## Plans and Specs — Status Tags`), or create `## Plans and Specs` if no such heading exists. Do not create a duplicate heading or rule; the standalone marker is the installed check.
 
-```markdown
+````markdown
 <!-- rskills:superpowers-sequence-diagrams -->
-For behavior changes, include a `## Sequence diagram` section in each spec and plan, using inline Mermaid to show the relevant runtime flow. `brainstorming` generates the spec's runtime sequence before presenting the spec for approval; `writing-plans` generates task handoff sequences before plan self-review. Orca plans derive sequences from each task's `Consumes` and `Produces` interfaces and include applicable review gates. Keep diagram scope to changed behavior and use no renderer or extra skill invocation. If a document has no runtime interaction to show, include a one-line `Omitted: <reason>` beneath `## Sequence diagram` (for example, `Omitted: documentation-only change; no runtime behavior changes.` or `Omitted: single-task plan; the task has no runtime handoff.`).
+For every written spec and plan, include a `## Sequence diagram` section. In specs, show the relevant runtime interactions; `brainstorming` prepares this sequence before presenting the spec for approval. In plans, show execution dependencies or handoffs; `writing-plans` prepares these sequences before plan self-review. Orca plans derive handoffs from each task's `Consumes` and `Produces` interfaces and include applicable review gates. Use an inline Mermaid fenced block that starts with `sequenceDiagram`. When the pertinent sequence would add no information, keep the section and put a specific one-line `Omitted: <reason>` beneath it (for example, `Omitted: documentation-only change; no runtime interactions to show.` or `Omitted: single-task plan; no execution dependency or handoff to show.`). Keep diagrams scoped to the changed behavior and use no renderer or extra skill invocation.
 
-Example: a spec for a client request and response shows `Client -> API -> Store` and the response path.
-Example: an Orca plan shows each task handoff from its consumed interface to its produced interface, including review gates between dependent tasks.
+Example spec:
+```mermaid
+sequenceDiagram
+    participant Client
+    participant API
+    participant Store
+    Client->>API: request
+    API->>Store: read
+    Store-->>API: result
+    API-->>Client: response
+```
+
+Example Orca plan:
+```mermaid
+sequenceDiagram
+    participant A as Task A
+    participant Review as Review gate
+    participant B as Task B
+    A->>Review: produces interface A
+    Review->>B: approved handoff
+```
+````
 ```
 
 The rule is opt-in and applies only after the user approves adding it to the repository instructions. It preserves the existing choice of when to write a document and the approval handoffs owned by `brainstorming` and `writing-plans`.

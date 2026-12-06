@@ -120,9 +120,9 @@ Missing RTK on `PATH` or missing Ponytail setup in Claude Code or Codex fails th
 
 ### Sequence diagrams (opt-in)
 
-During the base audit, you can ask the agent to add the optional sequence diagram rule to `AGENTS.md`. The agent offers a snippet under `## Plans and Specs` (creating the heading if needed), checks for the marker `<!-- rskills:superpowers-sequence-diagrams -->` to avoid duplicates, and asks before applying the change. Existing repositories are not changed unless you approve.
+During the base audit, you can ask the agent to add the optional sequence diagram rule to `AGENTS.md`. The agent offers a snippet under the existing heading whose title begins `Plans and Specs` (including qualified titles such as `## Plans and Specs — Status Tags`), or creates `## Plans and Specs` if absent. It checks for `<!-- rskills:superpowers-sequence-diagrams -->` and avoids duplicate headings or rules; it asks before applying the change.
 
-When enabled, `brainstorming` prepares an inline Mermaid runtime sequence before presenting a behavior-change spec for approval, and `writing-plans` prepares task handoff sequences before plan self-review. Orca plans derive the sequence from each task's `Consumes` and `Produces` and include applicable review gates. Saved docs put the flow under `## Sequence diagram`; use one `Omitted: <reason>` line there when there is no runtime interaction to show, such as a docs-only change or a single-task plan without a runtime handoff. Diagrams stay inline and need no rendering dependency or extra skill invocation.
+When enabled, every written spec and plan includes a `## Sequence diagram` section with an inline Mermaid fenced block starting with `sequenceDiagram`. `brainstorming` prepares specs showing runtime interactions before presenting them for approval; `writing-plans` prepares plans showing execution dependencies or handoffs before self-review. Orca plans derive handoffs from each task's `Consumes` and `Produces` and include applicable review gates. Keep the section and use a specific one-line `Omitted: <reason>` only when the pertinent sequence adds no information, such as a documentation-only spec with no runtime interactions or a single-task plan with no execution dependency or handoff. No renderer or extra skill invocation is needed.
 
 ### Additional checks with Orca
 
