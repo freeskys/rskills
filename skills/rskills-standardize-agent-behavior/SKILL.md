@@ -40,6 +40,7 @@ Offer this optional addition to the repository's `AGENTS.md` when its `Plans and
 ````markdown
 <!-- rskills:superpowers-sequence-diagrams -->
 For every written spec and plan, include a `## Sequence diagram` section. In specs, show the relevant runtime interactions; `brainstorming` prepares this sequence before presenting the spec for approval. In plans, show execution dependencies or handoffs; `writing-plans` prepares these sequences before plan self-review. Orca plans derive handoffs from each task's `Consumes` and `Produces` interfaces and include applicable review gates. Use an inline Mermaid fenced block that starts with `sequenceDiagram`. When the pertinent sequence would add no information, keep the section and put a specific one-line `Omitted: <reason>` beneath it (for example, `Omitted: documentation-only change; no runtime interactions to show.` or `Omitted: single-task plan; no execution dependency or handoff to show.`). Keep diagrams scoped to the changed behavior and use no renderer or extra skill invocation.
+````
 
 Example spec:
 ```mermaid
@@ -61,8 +62,6 @@ sequenceDiagram
     participant B as Task B
     A->>Review: produces interface A
     Review->>B: approved handoff
-```
-````
 ```
 
 The rule is opt-in and applies only after the user approves adding it to the repository instructions. It preserves the existing choice of when to write a document and the approval handoffs owned by `brainstorming` and `writing-plans`.
