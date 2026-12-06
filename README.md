@@ -118,6 +118,14 @@ Missing RTK on `PATH` or missing Ponytail setup in Claude Code or Codex fails th
 - **Repository skills** have canonical copies in `.agents/skills/`. Claude Code uses links from `.claude/skills/`, either for each skill or for the entire directory. The audit warns when Git ignores a skill directory and flags known conflicts such as duplicate workflow skills and `caveman` or `cavecrew` skills.
 - **Plans and specs** in `docs/superpowers/plans/` and `docs/superpowers/specs/` carry a status line directly below the title. The accepted tags are `> **Status: NOT IMPLEMENTED.**`, `> **Status: IN PROGRESS.**`, and `> **Status: IMPLEMENTED.**`. A missing or invalid tag produces a warning.
 
+### Sequence diagrams (opt-in)
+
+With either audit variant, ask the agent to add the sequence diagram rule to the target repo’s `AGENTS.md`. The agent proposes the snippet under `Plans and Specs` and checks for the existing rule before it edits the file. Installing the skill makes the option available. Adding the rule enables it in that repository.
+
+Once enabled, the Superpowers `brainstorming` skill diagrams runtime interactions in written specs. The `writing-plans` skill diagrams task dependencies and handoffs, including relevant review gates in Orca plans. Both use inline Mermaid under `## Sequence diagram` or give a specific one-line `Omitted: <reason>` when a diagram would add no information.
+
+The validator reports `R-sequence-diagram` warnings for new or modified docs in opted-in repos. It checks local changes against `HEAD` by default. Pass `--diff-base REV` to include committed changes against a chosen base, such as `origin/main`. Reviewers check whether the diagram or omission matches the document.
+
 ### Additional checks with Orca
 
 You can choose the Orca variant from any of the six supported agents. It applies the same Orca routing guidance and checks the saved Claude Code and Codex setup.

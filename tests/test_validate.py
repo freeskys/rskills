@@ -37,6 +37,8 @@ OWNERS = """| Stage | Owner |
 """
 ROUTING = "## Skill routing\n\n" + OWNERS + "\n## Plan execution (Orca)\n\n" + TIERS
 STATUS_RULE = "## Plans and Specs — Status Tags\n\nrules\n"
+DIAGRAM_RULE = "<!-- rskills:superpowers-sequence-diagrams -->"
+DIAGRAM = "## Sequence diagram\n\n```mermaid\nsequenceDiagram\n    A->>B: Request\n```\n"
 
 
 def write(path, text):
@@ -328,6 +330,92 @@ class ValidateTest(unittest.TestCase):
         code, out = self.run_validate()
         self.assertEqual(code, 0, out)
         self.assertIn("WARN  R-plan-status", out)
+
+    def enable_sequence_diagrams(self):
+        write(self.repo / "AGENTS.md", f"# AGENTS.md\n\n{STATUS_RULE}\n{DIAGRAM_RULE}\n")
+
+    def git(self, *args):
+        return subprocess.check_output(
+            ["git", "-C", str(self.repo), "-c", "user.name=Fixture",
+             "-c", "user.email=fixture@example.com", *args], text=True).strip()
+
+    def test_sequence_diagram_check_is_opt_in(self):
+        code, out = self.run_validate("--repo-only")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("R-sequence-diagram", out)
+
+    def test_sequence_diagram_checks_changed_documents(self):
+        self.enable_sequence_diagrams()
+        self.git("add", ".")
+        self.git("commit", "-qm", "Baseline")
+        doc = "# Design\n> **Status: NOT IMPLEMENTED.**\n\n"
+        good = {
+            "specs/sequence.md": DIAGRAM,
+            "plans/omission.md": "## Sequence diagram\n\nOmitted: Single task with no handoff.\n",
+        }
+        bad = {
+            "plans/missing.md": "No sequence yet.\n",
+            "specs/empty.md": "## Sequence diagram\n```mermaid\nsequenceDiagram\n```\n",
+            "specs/empty-reason.md": "## Sequence diagram\nOmitted: \n",
+            "specs/example.md": f"````markdown\n{DIAGRAM}````\n",
+            "specs/unclosed.md": DIAGRAM.removesuffix("```\n"),
+            "specs/both.md": DIAGRAM + "\nOmitted: Example.\n",
+            "specs/omission-unclosed.md": "## Sequence diagram\nOmitted: Example.\n```mermaid\n",
+        }
+        for rel, body in (good | bad).items():
+            write(self.repo / "docs/superpowers" / rel, doc + body)
+
+        for flags in (("--repo-only",), ("--repo-only", "--with-orca")):
+            with self.subTest(flags=flags):
+                code, out = self.run_validate(*flags)
+                self.assertEqual(code, 0, out)
+                warnings = {line.split()[2] for line in out.splitlines()
+                            if line.startswith("WARN  R-sequence-diagram")}
+                self.assertEqual(warnings, {f"docs/superpowers/{rel}" for rel in bad}, out)
+
+    def test_sequence_diagram_changed_paths_and_explicit_base(self):
+        self.enable_sequence_diagrams()
+        docs = self.repo / "docs/superpowers/plans"
+        for name in ("staged", "unstaged", "deleted"):
+            write(docs / f"{name}.md", f"# {name}\n> **Status: NOT IMPLEMENTED.**\n")
+        self.git("add", ".")
+        self.git("commit", "-qm", "Baseline")
+        base = self.git("rev-parse", "HEAD")
+        self.git("mv", "docs/superpowers/plans/p.md", "docs/superpowers/plans/renamed.md")
+        (docs / "deleted.md").unlink()
+        for name in ("staged", "unstaged", "renamed"):
+            p = docs / f"{name}.md"
+            write(p, p.read_text() + "\nChanged.\n")
+        self.git("add", "docs/superpowers/plans/staged.md")
+
+        def sequence_warnings(*flags):
+            code, out = self.run_validate("--repo-only", *flags)
+            self.assertEqual(code, 0, out)
+            return {line.split()[2] for line in out.splitlines()
+                    if line.startswith("WARN  R-sequence-diagram")}
+
+        changed = {f"docs/superpowers/plans/{name}.md" for name in ("staged", "unstaged", "renamed")}
+        self.assertEqual(sequence_warnings(), changed)
+        self.git("add", "-A")
+        self.git("commit", "-qm", "Change plans")
+        self.assertEqual(sequence_warnings(), set())
+        self.assertEqual(sequence_warnings("--diff-base", base), changed)
+
+    def test_sequence_diagram_checks_staged_and_untracked_documents_without_head(self):
+        self.enable_sequence_diagrams()
+        self.git("add", "docs/superpowers/plans/p.md")
+        write(self.repo / "docs/superpowers/specs/s.md", "# Spec\n> **Status: NOT IMPLEMENTED.**\n")
+        code, out = self.run_validate("--repo-only")
+        self.assertEqual(code, 0, out)
+        self.assertIn("WARN  R-sequence-diagram  docs/superpowers/plans/p.md", out)
+        self.assertIn("WARN  R-sequence-diagram  docs/superpowers/specs/s.md", out)
+
+    def test_sequence_diagram_invalid_diff_base_fails(self):
+        self.enable_sequence_diagrams()
+        code, out = self.run_validate("--repo-only", "--diff-base", "missing-revision")
+        self.assertEqual(code, 1, out)
+        self.assertIn("FAIL  R-sequence-diagram", out)
+        self.assertIn("missing-revision", out)
 
 
 if __name__ == "__main__":

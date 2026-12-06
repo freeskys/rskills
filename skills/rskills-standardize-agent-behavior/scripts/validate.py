@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check that the global agent config and a repository follow the agreed approach.
 
-Usage: python3 validate.py [--repo DIR] [--global-only | --repo-only] [--with-orca]
+Usage: python3 validate.py [--repo DIR] [--global-only | --repo-only] [--with-orca] [--diff-base REV]
 Prints PASS, FAIL and WARN findings and exits 1 when any check fails.
 Reports locations and expected settings without printing raw config values.
 """
@@ -52,6 +52,10 @@ POINTER_FILES = ("CLAUDE.md", "GEMINI.md", "QWEN.md")  # first line @AGENTS.md
 POINTER_MAX_LINES = 20
 CURSORRULES_MAX_LINES = 5
 STATUS_LINE = re.compile(r"^> \*\*Status: (NOT IMPLEMENTED|IN PROGRESS|IMPLEMENTED)\.\*\*")
+SUPERPOWERS_DOC_DIRS = tuple(Path("docs/superpowers") / name for name in ("plans", "specs"))
+DIAGRAM_RULE = "<!-- rskills:superpowers-sequence-diagrams -->"
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+SEQUENCE_MESSAGE = re.compile(r"^[^:]+(?:-+>{1,2}|-+[)x])[^:]+:\s*\S")
 ECC_WORD = re.compile(r"\becc\b", re.IGNORECASE)
 CODEX_PLUGIN = re.compile(
     r"""^[ \t]*\[[ \t]*plugins[ \t]*\.[ \t]*(["'])(?P<name>[^"'@\n]+)@[^"'\n]+\1[ \t]*\][^\n]*\n"""
@@ -271,7 +275,76 @@ def skill_link_problems(repo):
     return problems
 
 
-def repo_checks(r, repo):
+def has_sequence_diagram_section(text):
+    in_section = False
+    fence = None
+    mermaid_lines = None
+    entries = 0
+    for line in text.splitlines():
+        stripped = line.strip()
+        match = FENCE.match(line)
+        if fence:
+            if match and match[1].startswith(fence) and not match[2].strip():
+                if mermaid_lines is not None:
+                    if not (mermaid_lines and mermaid_lines[0] == "sequenceDiagram"
+                            and any(SEQUENCE_MESSAGE.match(item) for item in mermaid_lines[1:])):
+                        return False
+                    entries += 1
+                fence = None
+                mermaid_lines = None
+            elif mermaid_lines is not None and stripped:
+                mermaid_lines.append(stripped)
+        elif match:
+            fence = match[1]
+            if in_section and match[2].strip() == "mermaid":
+                mermaid_lines = []
+        elif re.match(r"^ {0,3}#{1,2}(?:\s|$)", line):
+            if in_section:
+                break
+            in_section = stripped == "## Sequence diagram"
+        elif in_section and re.match(r"^ {0,3}Omitted:\s+\S", line):
+            entries += 1
+    return entries == 1 and mermaid_lines is None
+
+
+def changed_superpowers_docs(repo, diff_base):
+    git = ["git", "-C", str(repo)]
+    rev = diff_base if diff_base is not None else "HEAD"
+    base = subprocess.run([*git, "rev-parse", "--verify", "--quiet", "--end-of-options", f"{rev}^{{commit}}"],
+                          capture_output=True)
+    if base.returncode == 0:
+        diff_target = [os.fsdecode(base.stdout.strip())]
+    elif diff_base is None and base.returncode == 1:
+        diff_target = ["--cached"]
+    else:
+        raise ValueError(f"cannot resolve revision {rev!r} to a Git commit")
+
+    dirs = [path.as_posix() for path in SUPERPOWERS_DOC_DIRS]
+    diff = subprocess.check_output([*git, "diff", "--name-only", "--no-renames", "-z", *diff_target, "--", *dirs],
+                                   stderr=subprocess.PIPE)
+    untracked = subprocess.check_output([*git, "ls-files", "--others", "--exclude-standard", "-z", "--", *dirs],
+                                        stderr=subprocess.PIPE)
+    candidates = {Path(os.fsdecode(name)) for output in (diff, untracked) for name in output.split(b"\0") if name}
+    return sorted(path for path in candidates if path.parent in SUPERPOWERS_DOC_DIRS
+                  and path.suffix == ".md" and (repo / path).is_file())
+
+
+def check_sequence_diagrams(r, repo, diff_base):
+    check = "R-sequence-diagram"
+    try:
+        docs = changed_superpowers_docs(repo, diff_base)
+    except ValueError as error:
+        r.add("FAIL", check, str(error))
+        return
+    except subprocess.CalledProcessError as error:
+        r.add("FAIL", check, f"could not identify changed Superpowers docs: {os.fsdecode(error.stderr).strip()}")
+        return
+    problems = [f"{path} needs a '## Sequence diagram' section with a Mermaid sequence diagram or an Omitted reason"
+                for path in docs if not has_sequence_diagram_section(read(repo / path) or "")]
+    r.check(check, problems, "changed Superpowers specs and plans include a sequence diagram or omission", level="WARN")
+
+
+def repo_checks(r, repo, diff_base=None):
     agents_md = read(repo / "AGENTS.md")
     if agents_md is None:
         r.add("FAIL", "R-agents", f"{repo}/AGENTS.md is missing")
@@ -314,13 +387,15 @@ def repo_checks(r, repo):
             "no repo skill clashes with superpowers")
 
     untagged = []
-    for sub in ("plans", "specs"):
-        d = repo / "docs/superpowers" / sub
+    for directory in SUPERPOWERS_DOC_DIRS:
+        d = repo / directory
         for p in sorted(d.glob("*.md")) if d.is_dir() else []:
             head = [line for line in (read(p) or "").splitlines() if line.strip()][:2]
             if len(head) < 2 or not head[0].startswith("# ") or not STATUS_LINE.match(head[1]):
                 untagged.append(f"{p.relative_to(repo)} needs a status line directly under its title")
     r.check("R-plan-status", untagged, "every plan and spec has a status line below its title", level="WARN")
+    if agents_md is not None and DIAGRAM_RULE in agents_md.splitlines():
+        check_sequence_diagrams(r, repo, diff_base)
 
 
 def git_root(path):
@@ -332,6 +407,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--repo", default=".", help="repository to check (default: the current one)")
     ap.add_argument("--with-orca", action="store_true", help="include Orca in the global checks")
+    ap.add_argument("--diff-base", metavar="REV", help="compare diagram documents to REV (default: HEAD)")
     scope = ap.add_mutually_exclusive_group()
     scope.add_argument("--global-only", action="store_true")
     scope.add_argument("--repo-only", action="store_true")
@@ -346,7 +422,7 @@ def main():
             r.add("WARN", "R-repo", f"{args.repo} is not in a git repository; repository checks skipped")
         else:
             print(f"repo: {repo}")
-            repo_checks(r, repo)
+            repo_checks(r, repo, args.diff_base)
     c = r.counts
     print(f"\n{c['PASS']} passed, {c['FAIL']} failed, {c['WARN']} warnings")
     return 1 if c["FAIL"] else 0
