@@ -4,29 +4,34 @@ An opinionated collection of agent skills, straight from my own setup.
 
 ## Quick start
 
-Paste this into Claude Code, Codex, OpenCode, Antigravity, Pi, or Kilo Code. The default is `base`. Change it to `orca` to add Orca orchestration.
+Paste this into Claude Code, Codex, OpenCode, Antigravity, Pi, or Kilo Code. Choose `base` for the current agent or `orca` to set up the agents that will run Orca's planning, execution, and review roles.
 
 ```text
 Set up rskills in this agent. Workflow: base.
 
 I authorize you to install and enable the missing skills below at user scope
-for this agent. Reuse existing installations and complete the steps you can.
+for the current agent in base mode, or the selected Orca agents in orca mode.
+Reuse existing installations and complete the steps you can.
 
-1. Use the Skills CLI to install rskills-standardize-agent-behavior and
+1. In orca mode, resolve the effective workflow model choices and their hosts
+   before installing anything. Run rtk --version on the audit shell and each Orca role host.
+   If RTK is missing, show the official installation option and ask before installing it.
+2. Use the Skills CLI to install rskills-standardize-agent-behavior and
    rskills-changes-model from https://github.com/freeskys/rskills. For orca, also install
    rskills-standardize-agent-behavior-with-orca from that repository.
-2. Install Superpowers from https://github.com/obra/superpowers and core
+3. Install Superpowers from https://github.com/obra/superpowers and core
    Ponytail from https://github.com/DietrichGebert/ponytail. Follow their
-   instructions for this agent, or use the Skills CLI for the skills directly
+   instructions for each selected agent, or use the Skills CLI for the skills directly
    if the agent has no dedicated installer.
-3. For orca, install orca-cli and orchestration from
+4. For orca, install orca-cli and orchestration from
    https://github.com/stablyai/orca via the Skills CLI or Orca skills registry.
-4. Verify discovery of the model-selection skill and run the selected rskills audit. If a permission,
-   plugin dialog, or restart blocks setup, tell me the exact next step.
-   Report remaining repository or tool setup and ask before changing it.
+5. Verify skill discovery. In base mode, run the global-only audit for the current agent.
+   In orca mode, check the selected roles and hosts using the Orca preflight in the skill.
+   Report anything you cannot verify. If a permission, plugin dialog, or restart
+   blocks setup, tell me the exact next step. Ask before changing repository instructions.
 ```
 
-The setup prompt installs skills for your current agent. Some agents require you to confirm a plugin install or start a fresh session before the skills appear.
+The setup prompt checks user-level setup. Run a repository audit separately when you want to check project conventions. Some agents require you to confirm a plugin install or start a fresh session before the skills appear. [RTK installation](https://www.rtk-ai.app/docs/getting-started/installation/)
 
 ## Install rskills from the CLI
 
@@ -61,13 +66,7 @@ In chat, ask the agent to audit the repository with `rskills-standardize-agent-b
 
 Open the target repository and invoke `rskills-changes-model` as shown above. Choose a harness, a model from its catalog, and a reasoning effort for each role you want to change. Keep the current choice for any other role. The skill works with either workflow and checks the worker host and launch support for roles run through Orca. [Model selection skill](skills/rskills-changes-model/SKILL.md)
 
-The skill uses the defaults from your workflow instructions when available. If your workflow has no model defaults, it starts with these choices.
-
-| Role | Harness | Model | Effort |
-| --- | --- | --- | --- |
-| Planning | Codex | `gpt-6.2-sol` | `high` |
-| Execution | Claude Code | `claude-sonnet-5-5` | `medium` |
-| Review | Codex | `gpt-6.2-sol` | `high` |
+The skill uses the defaults from your workflow instructions when available and owns the fallback pairing for unconfigured workflows. [Fallback defaults](skills/rskills-changes-model/SKILL.md#resolve-current-choices)
 
 Saved choices go in `## Workflow models` in the repository's `AGENTS.md`. Ask for session-only choices if you want to try a model for the current conversation. To restore an inherited default, choose the workflow default for that role. If the active planning session cannot switch to the chosen harness, start the next planning session with that choice.
 
@@ -76,6 +75,8 @@ Saved choices go in `## Workflow models` in the repository's `AGENTS.md`. Ask fo
 ### Audit coverage by agent
 
 You can run either variant from Claude Code, Codex, OpenCode, Antigravity, Pi, or Kilo Code. The same repository checks apply in all six. Global check coverage depends on the settings the validator can inspect, regardless of which agent launches the audit.
+
+Use `--agent codex --global-only`, for example, to verify just Codex setup without requiring Claude Code or project files. Valid agent IDs are `claude-code`, `codex`, `opencode`, `antigravity`, `pi`, and `kilo`. With no `--agent`, the validator runs its existing full audit. For Orca on a host using both Claude Code and Codex, `--with-orca --global-only` checks the pair and compares the saved model tiers. Use scoped audits on the actual role hosts when the pairing differs.
 
 | Scope | Global checks |
 | --- | --- |
@@ -110,7 +111,7 @@ The workflow guidance applies to Claude Code, Codex, OpenCode, Antigravity, Pi, 
 - **Ponytail** is required across all six agents. Use the core skill to keep changes small while honoring required tests, reviews, and workflow steps. Its review and audit skills are available on request. The automated global audit checks for an enabled plugin or a global skill file in Claude Code and Codex.
 - **Claude Code skill overrides** disable `_gstack-command`, `office-hours`, `autoplan`, and `gstack-ship`. They limit `plan-eng-review`, `plan-ceo-review`, and `review` to explicit invocation.
 
-Missing RTK on `PATH` or missing Ponytail setup in Claude Code or Codex fails the automated global audit in either variant. Confirm live skill discovery in the affected agent when possible.
+Missing RTK on `PATH` fails any global audit. Missing Ponytail setup fails for each audited Claude Code or Codex installation. Use live skill discovery for settings the validator cannot inspect.
 
 ### Repository conventions
 

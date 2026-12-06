@@ -23,6 +23,16 @@ The audit checks that the global Claude Code and Codex model tiers match. The co
 
 Use the resolved Planning model for the interactive coordinator. For implementation and review, pass each role's harness and model to the Orca worker launch, including the selected effort when explicit and supported. Check catalog and launch support on the worker's execution host. Apply the Review choice to both per-task and whole-branch review, following any independent-vendor rule in the active workflow.
 
+## Preflight paired Orca setup
+
+Resolve the effective Planning, Execution, and Review choices first. On each host used by those roles, run `rtk --version` and verify that the selected agents can discover the required skills. Run the bundled validator with `--with-orca --global-only` on a host that uses both Claude Code and Codex. For other pairings, or roles split across hosts, run `--with-orca --global-only --agent <id>` for the selected agents on their hosts. Single-agent audits skip the comparison of the two saved model tables. Report coverage gaps and check live skill discovery for any agent whose settings the validator cannot inspect.
+
+Use the host-aware Orca agent and model catalogs in `rskills-changes-model` to check each worker role's configured harness, model, and effort before its first dispatch. Recheck when those choices or the execution host change. Report catalog availability separately from a successful launch.
+
+## Brief reviewers
+
+Use a fresh reviewer thread for each initial task review. Dispatch the acceptance criteria and relevant constraints, base and head SHAs, changed paths, and a short test summary. Give the reviewer enough repository access to inspect the diff and trace callers. Keep planning and executor transcripts and full passing logs out of the initial brief. For re-review, include the previous findings and the new diff. Preserve the review gates and vendor pairing required by the active workflow.
+
 ## Resolve missing Orca skills
 
 For `G-orca-skills`, repair a missing or broken link if a trusted local copy is already available. Otherwise, propose installing each missing skill from the Orca registry for the affected agent. Follow the base skill's approval instructions before applying either fix.

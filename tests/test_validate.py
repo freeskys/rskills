@@ -114,6 +114,53 @@ class ValidateTest(unittest.TestCase):
         self.assertIn("PASS  G-rtk", out)
         self.assertIn("PASS  G-ponytail", out)
 
+    def test_single_agent_audit_accepts_codex_without_claude(self):
+        shutil.rmtree(self.home / ".claude")
+        code, out = self.run_validate("--agent", "codex", "--global-only")
+        self.assertEqual(code, 0, out)
+        self.assertIn("PASS  G-codex-superpowers", out)
+        self.assertIn("PASS  G-rtk", out)
+        self.assertIn("PASS  G-ponytail", out)
+        self.assertNotIn(".claude", out)
+        self.assertNotIn("R-agents", out)
+        (self.home / ".codex/config.toml").unlink()
+        self.assert_fails("G-codex-superpowers", "--agent", "codex", "--global-only")
+
+    def test_single_agent_audit_accepts_claude_without_codex(self):
+        shutil.rmtree(self.home / ".codex")
+        shutil.rmtree(self.home / ".agents/skills/ponytail")
+        code, out = self.run_validate("--agent", "claude-code", "--global-only")
+        self.assertEqual(code, 0, out)
+        self.assertIn("PASS  G-claude-superpowers", out)
+        self.assertIn("PASS  G-skill-overrides", out)
+        self.assertIn("PASS  G-ponytail", out)
+        self.assertNotIn(".codex", out)
+        (self.bin / "rtk").unlink()
+        self.assert_fails("G-rtk", "--agent", "claude-code", "--global-only")
+
+    def test_single_agent_audit_reports_unverified_plugin_discovery(self):
+        shutil.rmtree(self.home / ".claude")
+        shutil.rmtree(self.home / ".codex")
+        for agent in ("opencode", "antigravity", "pi", "kilo"):
+            with self.subTest(agent=agent):
+                code, out = self.run_validate("--agent", agent, "--global-only")
+                self.assertEqual(code, 0, out)
+                self.assertIn("PASS  G-rtk", out)
+                self.assertIn(f"WARN  G-agent-coverage  {agent}:", out)
+                self.assertNotIn("G-ponytail", out)
+                self.assertNotIn("G-codex-superpowers", out)
+                self.assertNotIn("G-claude-superpowers", out)
+
+    def test_single_agent_orca_audit_skips_pair_comparison(self):
+        shutil.rmtree(self.home / ".claude")
+        flags = ("--agent", "codex", "--with-orca", "--global-only")
+        code, out = self.run_validate(*flags)
+        self.assertEqual(code, 0, out)
+        self.assertIn("PASS  G-orca-skills", out)
+        self.assertNotIn("G-model-sync", out)
+        (self.home / ".agents/skills/orchestration/SKILL.md").unlink()
+        self.assert_fails("G-orca-skills", *flags)
+
     def test_missing_tools_fail_global_checks_in_both_variants(self):
         (self.bin / "rtk").unlink()
         (self.home / ".agents/skills/ponytail/SKILL.md").unlink()

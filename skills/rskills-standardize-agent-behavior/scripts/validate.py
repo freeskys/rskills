@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check that the global agent config and a repository follow the agreed approach.
 
-Usage: python3 validate.py [--repo DIR] [--global-only | --repo-only] [--with-orca] [--diff-base REV]
+Usage: python3 validate.py [--repo DIR] [--global-only | --repo-only] [--agent AGENT] [--with-orca] [--diff-base REV]
 Prints PASS, FAIL and WARN findings and exits 1 when any check fails.
 Reports locations and expected settings without printing raw config values.
 """
@@ -57,6 +57,8 @@ DIAGRAM_RULE = "<!-- rskills:superpowers-sequence-diagrams -->"
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 SEQUENCE_MESSAGE = re.compile(r"^[^:]+(?:-+>{1,2}|-+[)x])[^:]+:\s*\S")
 ECC_WORD = re.compile(r"\becc\b", re.IGNORECASE)
+AGENT_NAMES = {"claude-code": "Claude Code", "codex": "Codex"}
+AGENTS = (*AGENT_NAMES, "opencode", "antigravity", "pi", "kilo")
 CODEX_PLUGIN = re.compile(
     r"""^[ \t]*\[[ \t]*plugins[ \t]*\.[ \t]*(["'])(?P<name>[^"'@\n]+)@[^"'\n]+\1[ \t]*\][^\n]*\n"""
     r"(?P<body>.*?)(?=^[ \t]*\[|\Z)", re.M | re.S
@@ -137,14 +139,12 @@ def global_skill_roots(home):
 
 
 def check_workflow_tools(r, skill_roots, ponytail_plugins):
-    r.check("G-rtk", [] if shutil.which("rtk") else ["rtk is not on the current PATH"],
-            "an rtk executable is on the current PATH")
     missing = [
         f"{agent}: Ponytail was not found in saved plugin settings or {', '.join(map(str, roots))}; confirm in {agent}"
         for agent, roots in skill_roots.items()
         if not ponytail_plugins[agent] and not any((root / "ponytail/SKILL.md").is_file() for root in roots)
     ]
-    r.check("G-ponytail", missing, "Ponytail is configured or has a global skill file for Claude Code and Codex")
+    r.check("G-ponytail", missing, f"Ponytail is configured or has a global skill file for {' and '.join(skill_roots)}")
 
 
 def check_orca_skills(r, skill_roots):
@@ -154,14 +154,17 @@ def check_orca_skills(r, skill_roots):
         for name in ("orca-cli", "orchestration")
         if not any((root / name / "SKILL.md").is_file() for root in roots)
     ]
-    r.check("G-orca-skills", missing, "orca-cli and orchestration have global skill files for Claude Code and Codex")
+    r.check("G-orca-skills", missing, f"orca-cli and orchestration have global skill files for {' and '.join(skill_roots)}")
 
 
-def global_checks(r, home, with_orca):
+def check_global_routing(r, home, with_orca, agent):
     claude_md, codex_md = home / ".claude/CLAUDE.md", home / ".codex/AGENTS.md"
     stage_owners = ORCA_STAGE_OWNERS if with_orca else STAGE_OWNERS
     orca_sections = []
-    for check, path in (("G-claude-routing", claude_md), ("G-codex-routing", codex_md)):
+    routing_files = {"claude-code": ("G-claude-routing", claude_md), "codex": ("G-codex-routing", codex_md)}
+    for selected, (check, path) in routing_files.items():
+        if agent is not None and selected != agent:
+            continue
         text = read(path) or ""
         routing = section(text, ROUTING_SECTION)
         if routing is None:
@@ -177,12 +180,14 @@ def global_checks(r, home, with_orca):
             summary += " and Orca section"
         r.check(check, problems, summary)
 
-    if with_orca and None not in orca_sections:
+    if with_orca and agent is None and None not in orca_sections:
         a, b = (tier_ids(body) for body in orca_sections)
         problems = [f"model tier row '{row.strip('| ')}' is missing, incomplete, or differs in {claude_md} and {codex_md}"
                     for row in TIER_ROWS if len(a.get(row, [])) != 3 or a.get(row) != b.get(row)]
         r.check("G-model-sync", problems, "model tiers match in both files")
 
+
+def check_claude_setup(r, home):
     settings_path = home / ".claude/settings.json"
     try:
         settings = json.loads(read(settings_path) or "")
@@ -214,28 +219,48 @@ def global_checks(r, home, with_orca):
     installed = read(home / ".claude/plugins/installed_plugins.json") or ""
     if re.search(r'"[^"]*@ecc"', installed):
         problems.append(f"{home}/.claude/plugins/installed_plugins.json lists an @ecc plugin")
-    problems += [f"{loc}: ECC section in Codex config" for loc in
-                 matching_lines(home / ".codex/config.toml", re.compile(r'^\[(plugins\."ecc@|marketplaces\.ecc\]|hooks\.state\."ecc@)'))]
-    for name in ("opencode.json", "opencode.jsonc"):
-        problems += [f"{loc}: mentions ECC" for loc in matching_lines(home / ".config/opencode" / name, ECC_WORD)]
-    r.check("G-no-ecc", problems, "ECC is not installed for Claude, Codex or OpenCode")
+    ponytail = isinstance(enabled, dict) and any(
+        name.startswith("ponytail@") and active is True for name, active in enabled.items())
+    return ponytail, problems
 
+
+def check_codex_setup(r, home):
     codex_config = home / ".codex/config.toml"
     codex_plugins = [
         match["name"] for match in CODEX_PLUGIN.finditer(read(codex_config) or "")
         if re.search(r"^[ \t]*enabled[ \t]*=[ \t]*true[ \t]*(?:#.*)?$", match["body"], re.M)
     ]
     check_superpowers(r, "G-codex-superpowers", codex_config, codex_plugins.count("superpowers"))
-    skill_roots = global_skill_roots(home)
-    ponytail_plugins = {
-        "Claude Code": isinstance(enabled, dict) and any(
-            name.startswith("ponytail@") and active is True for name, active in enabled.items()
-        ),
-        "Codex": "ponytail" in codex_plugins,
-    }
-    check_workflow_tools(r, skill_roots, ponytail_plugins)
-    if with_orca:
-        check_orca_skills(r, skill_roots)
+    ecc_config = re.compile(r'^\[(plugins\."ecc@|marketplaces\.ecc\]|hooks\.state\."ecc@)')
+    problems = [f"{loc}: ECC section in Codex config" for loc in matching_lines(codex_config, ecc_config)]
+    return "ponytail" in codex_plugins, problems
+
+
+def global_checks(r, home, with_orca, agent=None):
+    r.check("G-rtk", [] if shutil.which("rtk") else ["rtk is not on the current PATH"],
+            "an rtk executable is on the current PATH")
+    check_global_routing(r, home, with_orca, agent)
+    ponytail_plugins = {}
+    ecc_problems = []
+    for key, check in (("claude-code", check_claude_setup), ("codex", check_codex_setup)):
+        if agent is None or agent == key:
+            ponytail_plugins[AGENT_NAMES[key]], problems = check(r, home)
+            ecc_problems.extend(problems)
+
+    if agent in (None, "opencode"):
+        for name in ("opencode.json", "opencode.jsonc"):
+            ecc_problems.extend(f"{loc}: mentions ECC" for loc in
+                                matching_lines(home / ".config/opencode" / name, ECC_WORD))
+    if ponytail_plugins or agent == "opencode":
+        r.check("G-no-ecc", ecc_problems, "no ECC entries found in the checked settings")
+
+    if ponytail_plugins:
+        skill_roots = {name: roots for name, roots in global_skill_roots(home).items() if name in ponytail_plugins}
+        check_workflow_tools(r, skill_roots, ponytail_plugins)
+        if with_orca:
+            check_orca_skills(r, skill_roots)
+    else:
+        r.add("WARN", "G-agent-coverage", f"{agent}: verify routing and skill discovery in the running agent")
 
 
 def is_ignored(repo, rel):
@@ -406,6 +431,7 @@ def git_root(path):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--repo", default=".", help="repository to check (default: the current one)")
+    ap.add_argument("--agent", choices=AGENTS, help="limit global checks to one agent (default: full audit)")
     ap.add_argument("--with-orca", action="store_true", help="include Orca in the global checks")
     ap.add_argument("--diff-base", metavar="REV", help="compare diagram documents to REV (default: HEAD)")
     scope = ap.add_mutually_exclusive_group()
@@ -415,7 +441,7 @@ def main():
 
     r = Report()
     if not args.repo_only:
-        global_checks(r, Path(os.path.expanduser("~")), args.with_orca)
+        global_checks(r, Path(os.path.expanduser("~")), args.with_orca, args.agent)
     if not args.global_only:
         repo = git_root(Path(args.repo))
         if repo is None:

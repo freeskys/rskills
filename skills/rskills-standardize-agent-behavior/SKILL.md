@@ -13,7 +13,9 @@ python3 "<skill-directory>/scripts/validate.py" --repo .
 
 Both variants run the same Git repository checks from Claude Code, Codex, OpenCode, Antigravity, Pi, and Kilo Code. Automated global routing and skill setup checks cover Claude Code and Codex. The audit also checks RTK on the audit shell's `PATH`. Report what the validator checked and any additional skill availability confirmed in the affected agent.
 
-If the user names a repository, pass its path with `--repo`. Use `--global-only` or `--repo-only` when the user requests that scope.
+If the user names a repository, pass its path with `--repo`. Use `--global-only` or `--repo-only` when the user requests that scope. For setup in just the current agent, pass `--global-only --agent <id>` using `claude-code`, `codex`, `opencode`, `antigravity`, `pi`, or `kilo`. Keep the full audit for a whole-machine request. `--agent` narrows only global checks.
+
+During setup, run `rtk --version` as a preflight. For agent settings the validator cannot inspect, verify skill discovery in the running agent and report any remaining gaps. An audit warning about coverage requires that follow-up even when the process exits successfully.
 
 The base audit leaves the choice of multi-task execution workflow to the user.
 
@@ -70,7 +72,7 @@ The rule is opt-in and applies only after the user approves adding it to the rep
 
 ## Install missing workflow skills
 
-Use these installation and verification steps for all six supported agents. Check the affected agent's plugin or skill list when available. A session's list only confirms availability for that agent. If you cannot inspect that list, report session discovery as unverified and offer installation if the user confirms the dependency is missing. The automated global audit requires an `rtk` executable on the current `PATH` and a configured Ponytail plugin or global skill file for both Claude Code and Codex. Report missing required setup as a failure in the checks that cover it. These checks are skipped for repository-only audits.
+Use these installation and verification steps for all six supported agents. Check the affected agent's plugin or skill list when available. A session's list only confirms availability for that agent. If you cannot inspect that list, report session discovery as unverified and offer installation if the user confirms the dependency is missing. A global audit requires `rtk` on `PATH` and a Ponytail plugin or global skill file for each Claude Code or Codex installation in scope. Repository-only audits skip these checks.
 
 Offer to enable, repair, or install each missing prerequisite the selected workflow or repository requires, including RTK, Ponytail, and any required skills surfaced by the active agent. Resolve each item for the affected agent only. Use the repository's canonical source for repo-specific skills and agents. For example, offer `gen-test` or `security-reviewer` when the repository explicitly requires them and they are unavailable. If the source is unclear, ask the user to identify it.
 
