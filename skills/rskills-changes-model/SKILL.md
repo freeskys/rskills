@@ -19,6 +19,22 @@ Read the repository's `AGENTS.md` and the applicable workflow instructions. Reso
 
 The existing alternate pairing is Codex `gpt-6-luna` at `medium` for execution and Claude Code `claude-opus-5-5` at `high` for review. Offer it when both choices are available. A pairing is a suggestion that the user can accept or change.
 
+## Models this skill can assign
+
+A role is not locked to a vendor. These are the models the skill names itself. Every other ID comes from that harness's live catalog, and an Orca launch must also accept it.
+
+| Harness | Model | Effort | Role this skill assigns it |
+| --- | --- | --- | --- |
+| Codex | `gpt-6.2-sol` | `high` | Fallback for planning and review |
+| Codex | `gpt-6-luna` | `medium` | Alternate execution |
+| Claude Code | `claude-sonnet-5-5` | `medium` | Fallback execution |
+| Claude Code | `claude-opus-5-5` | `high` | Alternate review |
+| Antigravity | Gemini 4 Neon, Carbon, Hydrogen, or Argon | Keep the effort suffix on the listed ID | Any role. Exact ID comes from `agy models` |
+| OpenCode | Any ID from `opencode models` | Harness default unless the user sets one | Any role |
+| Pi | Any ID from `pi --list-models` | Harness default unless the user sets one | Any role |
+| Kilo Code | Any ID from `kilo models` | Harness default unless the user sets one | Any role |
+| Grok Build | Any ID from `grok models` | `default` omits `--effort` | Any role |
+
 ## Discover models
 
 Check each executable with `command -v` or the host shell's equivalent. Query the available harnesses using the account, provider settings, and project directory for the eventual launch.
