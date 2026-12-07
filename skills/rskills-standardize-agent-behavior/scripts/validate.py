@@ -270,33 +270,114 @@ def is_ignored(repo, rel):
 def skill_names(repo):
     names = set()
     for d in (repo / ".agents/skills", repo / ".claude/skills"):
-        if d.is_dir():
-            names |= {p.name for p in d.iterdir() if p.is_dir()}
+        names |= {p.name for p in skill_entries(d)}
     return names
+
+
+def skill_entries(root):
+    if not root.is_dir():
+        return []
+    return sorted((p for p in root.iterdir() if p.is_dir() or p.is_symlink()), key=lambda p: p.name)
+
+
+def same_path(left, right):
+    return left.exists() and right.exists() and left.resolve() == right.resolve()
 
 
 def skill_link_problems(repo):
     agents, claude = repo / ".agents/skills", repo / ".claude/skills"
-    if claude.is_symlink():
-        return [] if claude.resolve() == agents.resolve() else [f"{claude} links somewhere other than .agents/skills"]
+    if agents.is_symlink() or claude.is_symlink():
+        return directory_link_problems(agents, claude)
     problems = []
-    if agents.is_dir():
-        for p in sorted(agents.iterdir()):
-            if not p.is_dir():
-                continue
-            if p.is_symlink():
-                problems.append(f".agents/skills/{p.name} is a link; the canonical copy belongs in .agents/skills")
-                continue
-            link = claude / p.name
-            if not link.is_symlink():
-                problems.append(f".claude/skills/{p.name} is " + ("a copy, not a link" if link.exists() else "missing")
-                                + f"; link it to ../../.agents/skills/{p.name}")
-            elif link.resolve() != p.resolve():
-                problems.append(f".claude/skills/{p.name} does not resolve to .agents/skills/{p.name}")
-    if claude.is_dir():
-        for p in sorted(claude.iterdir()):
-            if p.is_dir() and not p.is_symlink() and not (agents / p.name).exists():
-                problems.append(f".claude/skills/{p.name} is a copy with no canonical .agents/skills/{p.name}")
+    by_name = {}
+    for root in (agents, claude):
+        for entry in skill_entries(root):
+            by_name.setdefault(entry.name, {})[root] = entry
+    for name in sorted(by_name):
+        problems.extend(skill_entry_problems(name, by_name[name].get(agents), by_name[name].get(claude)))
+    return problems
+
+
+def directory_link_problems(agents, claude):
+    if agents.is_symlink() and claude.is_symlink():
+        if same_path(agents, claude):
+            return []
+        return [".agents/skills and .claude/skills link to different places"]
+    link, other, other_name = (agents, claude, ".claude/skills") if agents.is_symlink() else (claude, agents, ".agents/skills")
+    if same_path(link, other):
+        return []
+    return [f"{link.parent.name}/skills links somewhere other than {other_name}"]
+
+
+def skill_entry_problems(name, agents_entry, claude_entry):
+    agents_real = is_real_dir(agents_entry)
+    claude_real = is_real_dir(claude_entry)
+    if is_broken(agents_entry) or is_broken(claude_entry):
+        side = ".agents/skills" if is_broken(agents_entry) else ".claude/skills"
+        return [f"{side}/{name} is a broken link"]
+    if agents_real and claude_real:
+        return [f"{name}: copies in both .agents/skills and .claude/skills; keep one and link the other"]
+    if agents_real and is_link(claude_entry):
+        if not same_path(claude_entry, agents_entry):
+            return [f".claude/skills/{name} does not resolve to .agents/skills/{name}"]
+        return []
+    if claude_real and is_link(agents_entry):
+        if not same_path(agents_entry, claude_entry):
+            return [f".agents/skills/{name} does not resolve to .claude/skills/{name}"]
+        return []
+    if agents_real:
+        return [f".claude/skills/{name} is missing; link it to ../../.agents/skills/{name}"]
+    if claude_real:
+        return [f".agents/skills/{name} is missing; link it to ../../.claude/skills/{name}"]
+    if is_link(agents_entry) and is_link(claude_entry):
+        if same_path(agents_entry, claude_entry) and (agents_entry.resolve() / "SKILL.md").is_file():
+            return []
+        return [f"{name}: .agents/skills and .claude/skills must link to the same skill"]
+    present = agents_entry if agents_entry is not None else claude_entry
+    if not (present.resolve() / "SKILL.md").is_file():
+        return [f"{present.parent.parent.name}/skills/{name} does not link to a skill"]
+    missing = ".claude/skills" if agents_entry is not None else ".agents/skills"
+    return [f"{missing}/{name} is missing; link it to the same skill"]
+
+
+def is_real_dir(path):
+    return path is not None and path.is_dir() and not path.is_symlink()
+
+
+def is_link(path):
+    return path is not None and path.is_symlink() and path.exists()
+
+
+def is_broken(path):
+    return path is not None and path.is_symlink() and not path.exists()
+
+
+def link_only_dir(path, other):
+    if path.is_symlink():
+        return same_path(path, other)
+    entries = skill_entries(path)
+    if not entries or not other.is_dir():
+        return False
+    other_resolved = other.resolve()
+    for entry in entries:
+        if not entry.is_symlink() or not entry.exists():
+            return False
+        target = entry.resolve()
+        if target != other_resolved and other_resolved not in target.parents:
+            return False
+    return True
+
+
+def skills_tracked_problems(repo):
+    problems = []
+    pairs = ((".agents/skills", ".claude/skills"), (".claude/skills", ".agents/skills"))
+    for rel, other_rel in pairs:
+        path, other = repo / rel, repo / other_rel
+        if not path.exists() or not is_ignored(repo, rel):
+            continue
+        if link_only_dir(path, other) and not is_ignored(repo, other_rel):
+            continue
+        problems.append(f"{rel} is ignored by git, so the skills are not shared")
     return problems
 
 
@@ -402,10 +483,10 @@ def repo_checks(r, repo, diff_base=None):
     r.check("R-pointers", problems, "harness files point to AGENTS.md")
 
     if (repo / ".agents/skills").exists() or (repo / ".claude/skills").exists():
-        r.check("R-skill-links", skill_link_problems(repo), "skills are canonical in .agents/skills with .claude/skills links")
-        ignored = [d for d in (".agents/skills", ".claude/skills") if (repo / d).exists() and is_ignored(repo, d)]
-        r.check("R-skills-tracked", [f"{d} is ignored by git, so the skills are not shared" for d in ignored],
-                "skill folders are tracked", level="WARN")
+        r.check("R-skill-links", skill_link_problems(repo),
+                "each skill is stored once, in .agents/skills or .claude/skills, and the other entry links to it")
+        r.check("R-skills-tracked", skills_tracked_problems(repo),
+                "skill copies are tracked; a gitignored directory may only hold links to them", level="WARN")
 
     clashing = sorted(n for n in skill_names(repo) if n in CLASHING_SKILLS or n.startswith(CLASHING_PREFIXES))
     r.check("R-clashing-skills", [f"skill '{n}' clashes with the superpowers stage owners; remove it" for n in clashing],

@@ -350,6 +350,48 @@ class ValidateTest(unittest.TestCase):
         os.unlink(self.repo / ".claude/skills/gen-test")
         (self.repo / ".agents/skills/gen-test").rename(self.repo / ".claude/skills/gen-test")
         os.symlink("../../.claude/skills/gen-test", self.repo / ".agents/skills/gen-test")
+        code, out = self.run_validate()
+        self.assertEqual(code, 0, out)
+
+    def test_gitignored_link_dir_passes_when_copies_are_tracked(self):
+        os.unlink(self.repo / ".claude/skills/gen-test")
+        (self.repo / ".agents/skills/gen-test").rename(self.repo / ".claude/skills/gen-test")
+        os.symlink("../../.claude/skills/gen-test", self.repo / ".agents/skills/gen-test")
+        write(self.repo / ".gitignore", ".agents/skills\n")
+        code, out = self.run_validate("--repo-only")
+        self.assertEqual(code, 0, out)
+        self.assertIn("PASS  R-skills-tracked", out)
+
+    def test_gitignored_claude_links_pass_when_agents_copies_are_tracked(self):
+        write(self.repo / ".gitignore", ".claude/skills\n")
+        code, out = self.run_validate("--repo-only")
+        self.assertEqual(code, 0, out)
+        self.assertIn("PASS  R-skills-tracked", out)
+
+    def test_gitignored_canonical_skills_warn(self):
+        write(self.repo / ".gitignore", ".agents/skills\n")
+        code, out = self.run_validate("--repo-only")
+        self.assertEqual(code, 0, out)
+        self.assertIn("WARN  R-skills-tracked", out)
+        self.assertIn(".agents/skills is ignored", out)
+        self.assertNotIn(".claude/skills is ignored", out)
+
+    def test_gitignored_links_outside_the_repo_still_warn(self):
+        outside = self.repo.parent / "outside-skill"
+        write(outside / "SKILL.md", "---\nname: gen-test\n---\n")
+        os.unlink(self.repo / ".claude/skills/gen-test")
+        (self.repo / ".claude/skills").rmdir()
+        shutil.rmtree(self.repo / ".agents/skills/gen-test")
+        os.symlink(outside, self.repo / ".agents/skills/gen-test")
+        write(self.repo / ".gitignore", ".agents/skills\n")
+        code, out = self.run_validate("--repo-only")
+        self.assertEqual(code, 1, out)
+        self.assertIn("FAIL  R-skill-links", out)
+        self.assertIn("WARN  R-skills-tracked", out)
+
+    def test_skill_link_to_other_target_fails(self):
+        os.unlink(self.repo / ".claude/skills/gen-test")
+        os.symlink("../../CLAUDE.md", self.repo / ".claude/skills/gen-test")
         self.assert_fails("R-skill-links")
 
     def test_whole_dir_symlink_passes(self):
