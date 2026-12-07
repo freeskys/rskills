@@ -29,7 +29,7 @@ The base audit leaves the choice of multi-task execution workflow to the user.
 
 Before planning or delegating workflow work, apply any explicit per-run model choices, then the repository's `Workflow models` rows in `AGENTS.md`, then the workflow defaults for roles without an override. Use the Planning choice for the coordinator, Execution for implementation, and Review for task and final review.
 
-Use `rskills-changes-model` when the user asks to change those choices. The selector works independently of the audit and is available for the base and Orca workflows. Find it in the active agent's skill list or use the [setup instructions](https://github.com/freeskys/rskills#install-rskills-from-the-cli).
+Use `rskills-changes-model` when the user asks to set up, add, or change a harness, model, or effort for planning, execution, or review. Naming Grok or an Antigravity Gemini 4 model is that request. The selector works independently of the audit and is available for the base and Orca workflows. Find it in the active agent's skill list or use the [setup instructions](https://github.com/freeskys/rskills#quick-start).
 
 Report the repository, the pass/fail/warning counts, and each finding with its file location. A warning can appear even when the exit code is zero. If repository checks were skipped, say so. Use the validator's diagnostics for global settings and keep raw configuration values out of the report.
 

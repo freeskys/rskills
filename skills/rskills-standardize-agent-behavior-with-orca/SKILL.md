@@ -19,7 +19,7 @@ Run this command once for both sets of checks. The Orca workflow guidance applie
 
 ## Apply model choices in Orca
 
-The audit checks that the global Claude Code and Codex model tiers match. The coordinator applies repository model overrides from `## Workflow models` in `AGENTS.md` when resolving the three roles. To change an override, invoke `rskills-changes-model` in the target repository.
+The audit checks that the global Claude Code and Codex model tiers match. The coordinator applies repository model overrides from `## Workflow models` in `AGENTS.md` when resolving the three roles. To set up, add, or change an override, invoke `rskills-changes-model` in the target repository.
 
 Use the resolved Planning model for the interactive coordinator. For implementation and review, pass each role's harness and model to the Orca worker launch, including the selected effort when explicit and supported. Check catalog and launch support on the worker's execution host. Apply the Review choice to both per-task and whole-branch review, following any independent-vendor rule in the active workflow.
 

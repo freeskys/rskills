@@ -4,7 +4,7 @@ An opinionated collection of agent skills, straight from my own setup.
 
 ## Quick start
 
-Paste this into Claude Code, Codex, OpenCode, Antigravity, Pi, or Kilo Code. Choose `base` for the current agent or `orca` to set up the agents that will run Orca's planning, execution, and review roles.
+Paste this into Claude Code, Codex, OpenCode, Antigravity, Pi, Kilo Code, or Grok Build. Choose `base` for the current agent or `orca` to set up the agents that will run Orca's planning, execution, and review roles.
 
 ```text
 Set up rskills in this agent. Workflow: base.
@@ -33,13 +33,11 @@ Reuse existing installations and complete the steps you can.
 
 The setup prompt checks user-level setup. Run a repository audit separately when you want to check project conventions. Some agents require you to confirm a plugin install or start a fresh session before the skills appear. [RTK installation](https://www.rtk-ai.app/docs/getting-started/installation/)
 
-## Install rskills from the CLI
-
-With Node.js 22.20 or later, run this command to install every skill in this repository for Claude Code, Codex, OpenCode, Antigravity, Pi, and Kilo Code. The `--global` flag makes the skills available across projects. See the [Skills CLI installation guide](https://github.com/vercel-labs/skills#install-a-skill).
+Or install the skills yourself with Node.js 22.20 or later. The `--global` flag makes them available across projects. See the [Skills CLI installation guide](https://github.com/vercel-labs/skills#install-a-skill).
 
 ```sh
 npx skills@latest add freeskys/rskills --global --skill '*' \
-  --agent claude-code codex opencode antigravity pi kilo
+  --agent claude-code codex opencode antigravity pi kilo grok
 ```
 
 To install only the model selector, replace `--skill '*'` with `--skill rskills-changes-model`. For only the base audit, use `--skill rskills-standardize-agent-behavior`. The Orca audit uses the validator bundled with the base audit, so install or update those two skills together.
@@ -59,87 +57,31 @@ After setup, open the repository you want to check and run the audit for your wo
 | [Antigravity](https://antigravity.google/docs/skills) | Ask for the base skill | Ask for the Orca skill | Ask for `rskills-changes-model` |
 | [Pi](https://docs.pi.dev/latest/skills#understand-how-skills-load) | `/skill:rskills-standardize-agent-behavior` | `/skill:rskills-standardize-agent-behavior-with-orca` | `/skill:rskills-changes-model` |
 | [Kilo Code](https://kilo.ai/docs/customize/skills) | `/rskills-standardize-agent-behavior` or ask for the base skill | `/rskills-standardize-agent-behavior-with-orca` or ask for the Orca skill | `/rskills-changes-model` or ask for the selector |
+| [Grok Build](https://docs.grok.com/build/cli/reference) | Ask for the base skill. Do not pass `--agent grok`. | Ask for the Orca skill. Do not pass `--agent grok`. | `/rskills-changes-model` or ask to set up, add, or change workflow models |
 
 In chat, ask the agent to audit the repository with `rskills-standardize-agent-behavior` or `rskills-standardize-agent-behavior-with-orca`.
 
-## Choose models for each role
+To choose models, use the Change models command in the table, or ask the agent to set up, add, or change the harness, model, or effort for planning, execution, or review. Naming Grok or an Antigravity model such as Gemini 4 Neon, Carbon, Hydrogen, or Argon is the same request. In Grok Build, `/rskills-changes-model` starts it. Pick a harness, a catalog model, and an effort for each role you want to change, and keep the current choice for the others. The selector follows the workflow defaults when they exist and supplies the fallback pairing when they do not. [Model selection skill](skills/rskills-changes-model/SKILL.md) · [Fallback defaults](skills/rskills-changes-model/SKILL.md#resolve-current-choices)
 
-Open the target repository and invoke `rskills-changes-model` as shown above. Choose a harness, a model from its catalog, and a reasoning effort for each role you want to change. Keep the current choice for any other role. The skill works with either workflow and checks the worker host and launch support for roles run through Orca. [Model selection skill](skills/rskills-changes-model/SKILL.md)
+Saved choices go in `## Workflow models` in the repository's `AGENTS.md`. Ask for session-only choices to try a model in the current conversation. Choosing a role's workflow default removes its override. If this session cannot switch to the planning harness, start the next planning session with that choice. For an Orca role, the selector checks the worker host and launch support.
 
-The skill uses the defaults from your workflow instructions when available and owns the fallback pairing for unconfigured workflows. [Fallback defaults](skills/rskills-changes-model/SKILL.md#resolve-current-choices)
+The same repository checks run from every agent in the table. Pass `--agent <id> --global-only` to check one agent without project files. The ids are `claude-code`, `codex`, `opencode`, `antigravity`, `pi`, and `kilo`. Grok Build can run the audit, and it has no `--agent` id. With no `--agent`, the validator checks the whole machine. On a host that has both Claude Code and Codex, `--with-orca --global-only` also compares their saved model tiers. When the roles sit on different hosts, run that scoped audit on each host.
 
-Saved choices go in `## Workflow models` in the repository's `AGENTS.md`. Ask for session-only choices if you want to try a model for the current conversation. To restore an inherited default, choose the workflow default for that role. If the active planning session cannot switch to the chosen harness, start the next planning session with that choice.
+Claude Code and Codex are the installs with automated global checks: the saved `Skill routing` table, one enabled Superpowers plugin, Ponytail as a plugin or a global skill file, and the Orca items when that variant is selected. Claude Code also keeps `_gstack-command`, `office-hours`, `autoplan`, and `gstack-ship` off, and runs `plan-eng-review`, `plan-ceo-review`, and `review` only when you invoke them. OpenCode, Antigravity, Pi, and Kilo Code use the same audit entry points, so confirm their skills in the running agent. Every global audit requires `rtk` on `PATH`. Use `rtk` for routine shell output and `rtk bypass <command>` when you need the exact output. Missing RTK fails the audit. Missing Ponytail fails each audited Claude Code or Codex install.
 
-## What the skills standardize
+Superpowers owns the workflow. An explicit assignment in the repository wins. Otherwise the stage owner is the matching Superpowers skill: `brainstorming` then `writing-plans` for a new feature, `executing-plans` for a single-task plan, `systematic-debugging` for a bug, `test-driven-development` for new code, `requesting-code-review` and `receiving-code-review` for review, `verification-before-completion` before claiming the work passes, `finishing-a-development-branch` to finish a branch, and `writing-skills` to write or edit a skill. Tests for existing code use the repository's `gen-test` skill when it has one. Security review uses its `security-reviewer` agent when it has one. An indexed repository is explored with CodeGraph. Ponytail's core skill keeps each change small while those steps still run. Its review and audit skills stay available on request.
 
-### Audit coverage by agent
+With Orca, plans of two or more tasks belong to Orca. Claude Code and Codex both need a `Plan execution (Orca)` section, and the audit compares their `Plan, review` and `Execute` rows. A repository `Workflow models` row overrides the matching role at launch. `orca-cli` and `orchestration` must be present in the known global skill locations for both agents.
 
-You can run either variant from Claude Code, Codex, OpenCode, Antigravity, Pi, or Kilo Code. The same repository checks apply in all six. Global check coverage depends on the settings the validator can inspect, regardless of which agent launches the audit.
+Shared instructions live in `AGENTS.md`, including a `Plans and Specs` section. `CLAUDE.md` is required, and its first nonblank line is `@AGENTS.md`. `GEMINI.md` and `QWEN.md` follow that rule when they exist. Each of those pointer files stays within 20 lines. A `.cursorrules` file, when present, points at `AGENTS.md` and stays within five lines. Canonical skills live in `.agents/skills/`, and Claude Code links them from `.claude/skills/`. The audit warns when Git ignores a skill directory, when a workflow skill is duplicated, and when `caveman` or `cavecrew` is present. Each plan and spec under `docs/superpowers/plans/` and `docs/superpowers/specs/` carries one status line directly under the title: `> **Status: NOT IMPLEMENTED.**`, `> **Status: IN PROGRESS.**`, or `> **Status: IMPLEMENTED.**`.
 
-Use `--agent codex --global-only`, for example, to verify just Codex setup without requiring Claude Code or project files. Valid agent IDs are `claude-code`, `codex`, `opencode`, `antigravity`, `pi`, and `kilo`. With no `--agent`, the validator runs its existing full audit. For Orca on a host using both Claude Code and Codex, `--with-orca --global-only` checks the pair and compares the saved model tiers. Use scoped audits on the actual role hosts when the pairing differs.
-
-| Scope | Global checks |
-| --- | --- |
-| Claude Code and Codex | Saved `Skill routing` tables, plugin and skill settings, and the additional Orca checks when selected |
-| OpenCode, Antigravity, Pi, and Kilo Code | Shared audit entry points. Automated global routing and skill setup checks cover Claude Code and Codex. |
-| Audit shell | RTK availability on `PATH` |
-
-### Workflow routing
-
-The routing guidance applies in every agent that runs the skill. Explicit assignments take priority. When ownership is unclear, choose the applicable Superpowers skill first.
-
-| Stage | Owner |
-| --- | --- |
-| New feature or behavior change | Superpowers `brainstorming`, then `writing-plans` |
-| Execute a single-task plan | Superpowers `executing-plans`, inline |
-| Debug a bug, failing test, or unexpected behavior | Superpowers `systematic-debugging` |
-| Write new code | Superpowers `test-driven-development` |
-| Add tests for existing code | The repository's `gen-test` skill, where provided |
-| Request or respond to a review | Superpowers `requesting-code-review` and `receiving-code-review` |
-| Verify work before claiming completion | Superpowers `verification-before-completion` |
-| Finish a branch | Superpowers `finishing-a-development-branch` |
-| Write or edit a skill | Superpowers `writing-skills` |
-| Security review | The repository's `security-reviewer` agent, where provided |
-| Explore an indexed repository | CodeGraph |
-
-### Required tools and global settings
-
-The workflow guidance applies to Claude Code, Codex, OpenCode, Antigravity, Pi, and Kilo Code. For setup beyond the automated coverage above, confirm the required skills in the affected agent and report their availability separately.
-
-- **Superpowers** is the default workflow toolkit across all six agents. The automated global audit expects one enabled Superpowers plugin in each of Claude Code and Codex. Use the supported installation method for the affected agent.
-- **RTK** must be available on the audit shell's `PATH`. Use it for routine shell output and use `rtk bypass <command>` for exact output or full diagnostics.
-- **Ponytail** is required across all six agents. Use the core skill to keep changes small while honoring required tests, reviews, and workflow steps. Its review and audit skills are available on request. The automated global audit checks for an enabled plugin or a global skill file in Claude Code and Codex.
-- **Claude Code skill overrides** disable `_gstack-command`, `office-hours`, `autoplan`, and `gstack-ship`. They limit `plan-eng-review`, `plan-ceo-review`, and `review` to explicit invocation.
-
-Missing RTK on `PATH` fails any global audit. Missing Ponytail setup fails for each audited Claude Code or Codex installation. Use live skill discovery for settings the validator cannot inspect.
-
-### Repository conventions
-
-- **Shared instructions** live in `AGENTS.md`, including a `Plans and Specs` section. `CLAUDE.md` is required and starts with `@AGENTS.md` on its first nonblank line. `GEMINI.md` and `QWEN.md` follow the same rule when present. Each of those agent pointer files is limited to 20 lines. A `.cursorrules` file, when present, points to `AGENTS.md` and is limited to five lines.
-- **Repository skills** have canonical copies in `.agents/skills/`. Claude Code uses links from `.claude/skills/`, either for each skill or for the entire directory. The audit warns when Git ignores a skill directory and flags known conflicts such as duplicate workflow skills and `caveman` or `cavecrew` skills.
-- **Plans and specs** in `docs/superpowers/plans/` and `docs/superpowers/specs/` carry a status line directly below the title. The accepted tags are `> **Status: NOT IMPLEMENTED.**`, `> **Status: IN PROGRESS.**`, and `> **Status: IMPLEMENTED.**`. A missing or invalid tag produces a warning.
-
-### Sequence diagrams (opt-in)
+## Sequence diagrams (opt-in)
 
 With either audit variant, ask the agent to add the sequence diagram rule to the target repo’s `AGENTS.md`. The agent proposes the snippet under `Plans and Specs` and checks for the existing rule before it edits the file. Installing the skill makes the option available. Adding the rule enables it in that repository.
 
 Once enabled, the Superpowers `brainstorming` skill diagrams runtime interactions in written specs. The `writing-plans` skill diagrams task dependencies and handoffs, including relevant review gates in Orca plans. Both use inline Mermaid under `## Sequence diagram` or give a specific one-line `Omitted: <reason>` when a diagram would add no information.
 
 The validator reports `R-sequence-diagram` warnings for new or modified docs in opted-in repos. It checks local changes against `HEAD` by default. Pass `--diff-base REV` to include committed changes against a chosen base, such as `origin/main`. Reviewers check whether the diagram or omission matches the document.
-
-### Additional checks with Orca
-
-You can choose the Orca variant from any of the six supported agents. It applies the same Orca routing guidance and checks the saved Claude Code and Codex setup.
-
-- Orca orchestration owns plans with two or more tasks.
-- The global Claude Code and Codex instructions both include `Plan execution (Orca)`. The audit compares their `Plan, review` and `Execute` defaults. Repository `Workflow models` entries are used at launch for the roles they override.
-- The `orca-cli` and `orchestration` skills are available in the known global skill locations for both agents.
-
-### Audit results and fixes
-
-Both variants report pass, fail, and warning counts with findings. Ask in the agent chat for a global-only or repository-only audit when you want a narrower scope. A repository-only audit skips the global requirements above.
-
-If a required tool, plugin, or skill is missing, the agent offers to enable, repair, or install it for the affected agent. It identifies the source and scope, asks for approval before making changes, and reruns the audit after applying approved fixes.
 
 ## License
 

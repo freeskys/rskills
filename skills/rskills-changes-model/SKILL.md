@@ -1,6 +1,6 @@
 ---
 name: rskills-changes-model
-description: Use when the user invokes /rskills-changes-model or asks to choose or change the harness, model, or reasoning effort for planning, execution, or review in the current repository.
+description: Use when the user invokes /rskills-changes-model or asks to set up, add, or change the harness, model, or reasoning effort for planning, execution, or review, including Grok or Antigravity Gemini 4 Neon, Carbon, Hydrogen, or Argon.
 ---
 
 # Change workflow models
@@ -31,6 +31,7 @@ Check each executable with `command -v` or the host shell's equivalent. Query th
 | OpenCode | `opencode` | `opencode models`. Use the full `provider/model` ID. [Model selection](https://opencode.ai/docs/models/) |
 | Pi | `pi` | `pi --list-models`. Keep both the provider and exact model ID. [CLI reference](https://docs.pi.dev/latest/cli) |
 | Kilo Code | `kilo` | `kilo models`. Use the full `provider/model` ID. [CLI reference](https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/code-with-ai/platforms/cli-reference.md) |
+| Grok Build | `grok` | `grok models`. Keep the listed ID. Launch with `grok --model <id>` and `--effort` when Effort is not `default`. [CLI reference](https://docs.grok.com/build/cli/reference) |
 
 For a role launched through Orca, check the corresponding execution host or worktree using its version-matched `orca agent installed --json` and `orca agent models --agent <id> --json`. Check that the worker launch path accepts the selected model and effort for that harness. A catalog entry from the standalone CLI can still be unavailable for an Orca launch. For direct launches use the native catalogs above.
 
@@ -42,7 +43,7 @@ Distinguish missing harnesses, failed discovery, and successful listings. Mark s
 2. Confirm ambiguous names against the catalog before saving. If the active workflow requires independent-vendor review, validate the resulting execution and review pair. Compare the underlying model vendors, including models reached through aggregators. Ask the user to choose a different pair if both models come from the same vendor or to clarify an unknown vendor. Check launch compatibility for each changed role. Save the selections only after they satisfy the active workflow and its launch paths. If a choice fails either check, identify the affected role and offer a compatible choice.
 3. After an explicit selection, save only the requested overrides in a `## Workflow models` section of the repository root's `AGENTS.md`. If the file does not exist, create it there. Keep other instructions intact. Respect a session-only request by keeping the choices in the current conversation. Remove a role's override when the user selects its workflow default. Leave the files untouched if the user cancels or keeps every role.
 
-Use this table shape. A row's absence means it inherits the workflow default. Use `claude`, `codex`, `antigravity`, `opencode`, `pi`, and `kilo` as the saved harness IDs. Use `agy` to launch Antigravity directly. Keep the provider qualifier for OpenCode, Pi, and Kilo Code. `default` in the Effort column means the launch should omit an explicit effort override.
+Use this table shape. A row's absence means it inherits the workflow default. Use `claude`, `codex`, `antigravity`, `opencode`, `pi`, `kilo`, and `grok` as the saved harness IDs. Use `agy` to launch Antigravity directly and `grok` to launch Grok Build directly. Keep the provider qualifier for OpenCode, Pi, and Kilo Code. `default` in the Effort column means the launch should omit an explicit effort override.
 
 ```markdown
 ## Workflow models
