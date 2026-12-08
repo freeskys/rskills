@@ -15,26 +15,53 @@ python3 "<base-skill-directory>/scripts/validate.py" --repo . --with-orca
 
 If the validator rejects `--with-orca`, ask the user to update both skills from the rskills repository and retry.
 
-Run this command once for both sets of checks. The Orca workflow guidance applies when invoked from Claude Code, Codex, OpenCode, Antigravity, Pi, or Kilo Code. The automated Orca checks inspect the saved Claude Code and Codex setup for the multi-task plan execution owner, Orca plan execution sections, matching model tiers, and the `orca-cli` and `orchestration` skills. In OpenCode, Antigravity, Pi, and Kilo Code, confirm the skills through the affected agent's discovery when available and report that separately. Keep `--with-orca` when applying the base skill's scope options or rerunning after approved fixes.
+Run this command once for both sets of checks. The Orca workflow guidance applies when invoked from Claude Code, Codex, OpenCode, Antigravity, Pi, or Kilo Code. The automated Orca checks inspect the saved Claude Code and Codex setup for the multi-task plan execution owner, Orca plan execution sections, model tier tables compared only when both are valid and in scope, and the `orca-cli` and `orchestration` skills. In OpenCode, Antigravity, Pi, and Kilo Code, confirm the skills through the affected agent's discovery when available and report that separately. Keep `--with-orca` when applying the base skill's scope options or rerunning after approved fixes.
 
 ## Apply model choices in Orca
 
-The audit checks that the global Claude Code and Codex model tiers match. The coordinator applies repository model overrides from `## Workflow models` in `AGENTS.md` when resolving the three roles. To set up, add, or change an override, invoke `rskills-changes-model` in the target repository.
+The static audit validates each selected Claude Code or Codex tier table and compares the two when both are valid and in scope. It does not check that any model can launch. The coordinator applies repository model overrides from `## Workflow models` in `AGENTS.md` when resolving the three roles. To set up, add, or change an override, invoke `rskills-changes-model` in the target repository.
 
-Use the resolved Planning model for the interactive coordinator. For implementation and review, pass each role's harness and model to the Orca worker launch, including the selected effort when explicit and supported. Check catalog and launch support on the worker's execution host. Apply the Review choice to both per-task and whole-branch review, following any independent-vendor rule in the active workflow.
+Use the resolved Planning model for the interactive coordinator. For implementation and review, pass each role's harness and model to the Orca worker launch, including the selected effort when explicit. If the launch path cannot apply a saved model or effort, stop and ask the user. Never drop or substitute it on your own. When the user approves launching with no override, start a fresh dispatch that omits both `--model` and `--effort`. `--retry-of` can inherit the prior model and effort. Apply the Review choice to both per-task and whole-branch review, following any independent-vendor rule in the active workflow.
+
+## Resolve the Orca CLI
+
+Keep an executable the active workflow already pins, such as `"$ORCA_CLI_BIN_DIR/orca"`. Otherwise choose one in this order and reuse it for every Orca command ([Orca CLI skills](https://orca.dev/docs/cli/skills)):
+
+1. The value of `ORCA_CLI_COMMAND`, when set.
+2. `orca-dev`, in a dev checkout whose session exposes `ORCA_DEV_REPO_ROOT`.
+3. `orca-ide`, on Linux outside an Orca-managed terminal. Bare `orca` there is normally the GNOME screen reader.
+4. Otherwise `orca`.
+
+If that executable cannot run, report its exact error and do not try another. Load its version-matched guides with `skills get orca-cli` and `skills get orchestration` before other Orca commands. In the commands below, `ORCA` stands for the resolved executable.
 
 ## Preflight paired Orca setup
 
+The preflight is read-only: do not start workers, create worktrees, install anything, or run `ORCA open`. Report these three results separately. None implies another.
+
+| Result | Evidence |
+| --- | --- |
+| Installed skills | The agent discovers the `orca-cli` and `orchestration` stubs |
+| Static audit | The validator's output. It runs offline and needs no Orca executable |
+| Live runtime | `ORCA status --environment <target> --json` for the intended runtime reports `result.runtime.reachable: true` and `result.runtime.state: "ready"` |
+
+Pin every status and catalog read: `<target>` is `local` for this machine, so `ORCA_ENVIRONMENT` or a pairing code cannot redirect it, or the paired server's `<id>`. Check each machine a role will run on.
+
+Reading and starting use different flags. A local start takes `--environment local`. A worker on a paired server is started from the Run home with `worker-start --on <id>`, not `--environment <id>`, and `--worktree current` is invalid there: use `new-child` or `new-top-level` with `--repo`, or an exact selector for an existing workspace on that server. If status fails or targets a different runtime, report live readiness as not verified.
+
 Resolve the effective Planning, Execution, and Review choices first. On each host used by those roles, run `rtk --version` and verify that the selected agents can discover the required skills. Run the bundled validator with `--with-orca --global-only` on a host that uses both Claude Code and Codex. For other pairings, or roles split across hosts, run `--with-orca --global-only --agent <id>` for the selected agents on their hosts. Single-agent audits skip the comparison of the two saved model tables. Report coverage gaps and check live skill discovery for any agent whose settings the validator cannot inspect.
 
-Use the host-aware Orca agent and model catalogs in `rskills-changes-model` to check each worker role's configured harness, model, and effort before its first dispatch. Recheck when those choices or the execution host change. Report catalog availability separately from a successful launch.
+Before each worker role's first dispatch, apply the Orca launch check in `rskills-changes-model` to its saved harness, model, effort, execution host, and worktree mode. Recheck when any of those change. Launch compatibility includes `orchestration.worker-launch-preferences.v1` on the Run home and any paired execution server. A ready runtime without it is still ready but cannot take an override. Report catalog availability, launch compatibility, and a successful launch separately.
+
+After each `worker-start`, compare `launch.requested` with `launch.effective` in its receipt (`--full --json`). If an explicit model or effort is absent from the effective options or differs, report it and ask the user before relying on that worker or dispatching more with that choice. For an approved no-override launch, report the effective values; there is no requested value to match.
 
 ## Brief reviewers
 
 Use a fresh reviewer thread for each initial task review. Dispatch the acceptance criteria and relevant constraints, base and head SHAs, changed paths, and a short test summary. Give the reviewer enough repository access to inspect the diff and trace callers. Keep planning and executor transcripts and full passing logs out of the initial brief. For re-review, include the previous findings and the new diff. Preserve the review gates and vendor pairing required by the active workflow.
 
+When a task depends on reviewed changes, create its gate with `gate-create` before dispatching the prerequisite workers. Require an explicit passing verdict on the exact commit; a succeeded review Task is not one. A completed review can still request changes. Integrate every approved prerequisite commit into the dependent's starting ref. Resolve its gate only after the passing verdict and that ref are both in place. Launch from that ref with `--base-branch` for a new worktree, or confirm the existing checkout already contains the commits.
+
 ## Resolve missing Orca skills
 
 For `G-orca-skills`, repair a missing or broken link if a trusted local copy is already available. Otherwise, propose installing each missing skill from the Orca registry for the affected agent. Follow the base skill's approval instructions before applying either fix.
 
-Use the version-matched Orca executable specified by the workspace, such as `"$ORCA_CLI_BIN_DIR/orca"`. Preview the installation with its `skills install --skill <missing-name> --agent <claude-code-or-codex> --dry-run` command. Substitute the reported skill and agent. Add `--skill` again when both skills are missing for that agent. If the CLI is unavailable, use Orca's Skills page or the registry fallback. [Orca skills registry](https://orca.dev/docs/cli/skills)
+Preview the installation with the resolved executable's `skills install --skill <missing-name> --agent <claude-code-or-codex> --dry-run` command. Substitute the reported skill and agent. Add `--skill` again when both skills are missing for that agent. If the CLI is unavailable, use Orca's Skills page or the registry fallback. [Orca skills registry](https://orca.dev/docs/cli/skills)

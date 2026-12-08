@@ -6,6 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SKILL = (ROOT / "skills/rskills-changes-model/SKILL.md").read_text()
 README = (ROOT / "README.md").read_text()
 BASE = (ROOT / "skills/rskills-standardize-agent-behavior/SKILL.md").read_text()
+ORCA = (ROOT / "skills/rskills-standardize-agent-behavior-with-orca/SKILL.md").read_text()
 
 
 class ChangesModelSkillTest(unittest.TestCase):
@@ -32,6 +33,18 @@ class ChangesModelSkillTest(unittest.TestCase):
     def test_audit_skill_routes_setup_requests_to_the_selector(self):
         self.assertIn("set up, add, or change", BASE)
         self.assertIn("rskills-changes-model", BASE)
+
+    def test_preflight_launch_and_review_stay_distinct(self):
+        self.assertIn("live runtime readiness separately", README)
+        self.assertIn("does not show that the Orca runtime is ready", README)
+        self.assertIn("Before the first dispatch", README)
+        self.assertIn("compared only when both are valid and in scope", ORCA)
+        self.assertIn("does not check that any model can launch", ORCA)
+        self.assertIn("there is no requested value to match", ORCA)
+        self.assertIn("a succeeded review Task is not one", ORCA)
+        self.assertIn("--base-branch", ORCA)
+        self.assertIn("`ORCA skills get orca-cli` and `ORCA skills get orchestration`", SKILL)
+        self.assertIn("| OpenCode | Any ID from `opencode models` | `default` | Any role |", SKILL)
 
 
 if __name__ == "__main__":

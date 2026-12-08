@@ -23,8 +23,9 @@ Reuse existing installations. Ask before changing repository instructions.
    https://github.com/DietrichGebert/ponytail, using each agent's installer or the Skills CLI.
 4. In orca mode, install orca-cli and orchestration from https://github.com/stablyai/orca.
 5. Verify discovery. In base mode, run the global-only audit for the current agent.
-   In orca mode, run the Orca preflight. Report anything you cannot verify, including
-   a permission dialog or a required restart.
+   In orca mode, run the Orca preflight and report installed skills, the static
+   audit, and live runtime readiness separately. Report anything you cannot verify,
+   including a permission dialog or a required restart.
 ```
 
 This checks user-level setup. Audit a repository separately. Some agents need a plugin confirmation or a new session before the skills appear. [RTK installation](https://www.rtk-ai.app/docs/getting-started/installation/)
@@ -43,16 +44,18 @@ One skill: `--skill rskills-changes-model` or `--skill rskills-standardize-agent
 Open the repo and run the audit.
 
 - **Base** checks Superpowers, readable global settings, and repository conventions. [Base skill](skills/rskills-standardize-agent-behavior/SKILL.md). Run `/rskills-standardize-agent-behavior` in Claude Code or Kilo Code, `/skill:rskills-standardize-agent-behavior` in Pi, or ask for the base skill in Codex, OpenCode, Antigravity, or Grok Build.
-- **Orca** checks that Orca owns multi-task plans, the workflow sections, the model for each role, and the installed Orca skills. [Orca skill](skills/rskills-standardize-agent-behavior-with-orca/SKILL.md). Run `/rskills-standardize-agent-behavior-with-orca` in Claude Code or Kilo Code, `/skill:rskills-standardize-agent-behavior-with-orca` in Pi, or ask for the Orca skill in the other agents.
+- **Orca** checks that Orca owns multi-task plans, the workflow sections, saved model tiers, and the installed Orca skills. Its preflight reports installed skills, the offline audit, and live runtime readiness separately. Launch options are checked before the first dispatch. [Orca skill](skills/rskills-standardize-agent-behavior-with-orca/SKILL.md). Run `/rskills-standardize-agent-behavior-with-orca` in Claude Code or Kilo Code, `/skill:rskills-standardize-agent-behavior-with-orca` in Pi, or ask for the Orca skill in the other agents.
 - **Change models** can set up, add, or change the harness, model, or effort for one role. Run `/rskills-changes-model` in Claude Code, Kilo Code, or Grok Build, `/skill:rskills-changes-model` in Pi, or ask for `rskills-changes-model` in Codex, OpenCode, or Antigravity. Naming Grok or Gemini 4 Neon, Carbon, Hydrogen, or Argon does the same. Change only the roles you name.
 - **One agent:** `--agent <id> --global-only` with `claude-code`, `codex`, `opencode`, `antigravity`, `pi`, or `kilo`. Grok Build has no `--agent` id. No `--agent` checks the whole machine. Run it on each host the workflow names.
 
 Plan, Execute, and Review. Orca is mandatory for a plan with two or more tasks. Each role picks its own harness and model. No vendor is locked in.
 
 - Install `orca-cli` and `orchestration` for the agents that fill the roles.
-- Give each worker its own row in `## Workflow models` in `AGENTS.md`: harness, model, and effort. A row overrides that role at launch. A session-only choice is not saved. Choosing the workflow default deletes that row. If this session cannot switch harness, start the next planning session with that choice.
-- The audit checks `Plan execution (Orca)` and compares the `Plan, review` and `Execute` rows of those harnesses. An Orca role is checked on that worker's host.
-- Named models: Codex `gpt-6.2-sol` (`high`) and `gpt-6-luna` (`medium`); Claude Code `claude-sonnet-5-5` (`medium`) and `claude-opus-5-5` (`high`); Antigravity Gemini 4 Neon, Carbon, Hydrogen, or Argon, with the effort suffix from `agy models`. OpenCode, Pi, Kilo Code, and Grok Build use the IDs from `opencode models`, `pi --list-models`, `kilo models`, and `grok models`. Grok `default` omits `--effort`. Any other ID is valid when that harness lists it. [Model selection](skills/rskills-changes-model/SKILL.md)
+- Give each worker its own row in `## Workflow models` in `AGENTS.md`: harness, model, and effort. A row requests an override for that role. It counts as applied only after the launch check passes and the start receipt's effective options match. A session-only choice is not saved. Choosing the workflow default deletes that row. If this session cannot switch harness, start the next planning session with that choice.
+- The offline audit checks the `Plan, review` and `Execute` rows in `Plan execution (Orca)` for each selected Claude Code or Codex configuration. It compares the rows when both tables are valid and in scope. Passing that audit, or installing the skill stubs, does not show that the Orca runtime is ready.
+- The preflight resolves the version-matched Orca CLI and requires `status --json` from the intended runtime, pinned with `--environment`. It starts no worker. Report installed skills, the static audit, and live runtime readiness separately. None implies another.
+- Before the first dispatch, check each worker role's harness, model, effort, host, and worktree mode. An override also needs `orchestration.worker-launch-preferences.v1` in the status capabilities of the Run home and any paired execution server. That launch check is separate from live readiness, and is unverified when that release cannot confirm it. An unsupported override is reported, never silently replaced. If you approve launching without one, start a fresh dispatch with neither `--model` nor `--effort`, because `--retry-of` can inherit the prior values. An explicit OpenCode model needs an existing worktree, so it cannot launch with the default `new-child`, and OpenCode takes no effort.
+- Named models: Codex `gpt-6.2-sol` (`high`) and `gpt-6-luna` (`medium`); Claude Code `claude-sonnet-5-5` (`medium`) and `claude-opus-5-5` (`high`); Antigravity Gemini 4 Neon, Carbon, Hydrogen, or Argon, with the effort suffix from `agy models`. OpenCode, Pi, Kilo Code, and Grok Build use the IDs from `opencode models`, `pi --list-models`, `kilo models`, and `grok models`. Grok `default` omits `--effort`. Any other ID can be chosen when that harness lists it. An Orca role must also pass the launch check. [Model selection](skills/rskills-changes-model/SKILL.md)
 
 Checks and repository rules:
 

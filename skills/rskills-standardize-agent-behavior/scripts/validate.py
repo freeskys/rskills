@@ -40,7 +40,10 @@ STAGE_OWNERS = {
     "Explore code": ("CodeGraph",),
 }
 ORCA_STAGE_OWNERS = {**STAGE_OWNERS, "Execute a plan with 2+ tasks": ("Orca orchestration",)}
-TIER_ROWS = ("| Plan, review |", "| Execute |")
+TIER_HEADER = ["Role", "Claude", "Codex", "Effort"]
+TIER_ROWS = ("Plan, review", "Execute")
+TIER_DELIMITER = re.compile(r":?-+:?")
+TIER_VALUE = re.compile(r"`([^`]*[^`\s][^`]*)`")
 # Repo skills that shadow a superpowers stage owner or change the agent's voice.
 CLASHING_SKILLS = {
     "tdd-workflow", "security-review", "verification-loop", "code-review",
@@ -55,6 +58,8 @@ STATUS_LINE = re.compile(r"^> \*\*Status: (NOT IMPLEMENTED|IN PROGRESS|IMPLEMENT
 SUPERPOWERS_DOC_DIRS = tuple(Path("docs/superpowers") / name for name in ("plans", "specs"))
 DIAGRAM_RULE = "<!-- rskills:superpowers-sequence-diagrams -->"
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+COMMENT_OPEN = re.compile(r" {0,3}<!--")
+TABLE_INDENT = re.compile(r" {0,3}\S")
 SEQUENCE_MESSAGE = re.compile(r"^[^:]+(?:-+>{1,2}|-+[)x])[^:]+:\s*\S")
 ECC_WORD = re.compile(r"\becc\b", re.IGNORECASE)
 AGENT_NAMES = {"claude-code": "Claude Code", "codex": "Codex"}
@@ -108,12 +113,61 @@ def routing_problems(path, routing, stage_owners):
     ]
 
 
-def tier_ids(text):
-    rows = {}
+def table_cells(line):
+    """Split a GFM table row into stripped cells; outer pipes are optional."""
+    line = line.strip()
+    if line.startswith("|"):
+        line = line[1:]
+    if line.endswith("|"):
+        line = line[:-1]
+    return [cell.strip() for cell in line.split("|")]
+
+
+def live_markdown(text):
+    """Blank fenced code and HTML comment blocks, delimiters included, so they add no headings or
+    table rows and still bound tables."""
+    lines, fence, comment = [], None, False
     for line in text.splitlines():
-        for row in TIER_ROWS:
-            if line.startswith(row):
-                rows[row] = re.findall(r"`([^`]+)`", line)
+        match = FENCE.match(line)
+        if fence:
+            if match and match[1].startswith(fence) and not match[2].strip():
+                fence = None
+        elif comment:
+            comment = "-->" not in line
+        elif match:
+            fence = match[1]
+        elif COMMENT_OPEN.match(line):
+            comment = "-->" not in line[line.index("<!--") + 4:]
+        else:
+            lines.append(line)
+            continue
+        lines.append("")
+    return "\n".join(lines) + "\n"
+
+
+def tier_ids(text):
+    """Return None if live_markdown text has no Role | Claude | Codex | Effort table, else the
+    Claude, Codex and Effort values of each tier row that is well formed and appears once."""
+    # shortcut: escaped pipes inside cells are not handled; the documented table has none.
+    # Lines indented four or more columns are indented code, not table rows.
+    lines = [line if TABLE_INDENT.match(line) else "" for line in text.splitlines()]
+    for i, line in enumerate(lines[:-1]):
+        delimiter = table_cells(lines[i + 1])
+        if table_cells(line) == TIER_HEADER and len(delimiter) == 4 and all(TIER_DELIMITER.fullmatch(c) for c in delimiter):
+            break
+    else:
+        return None
+    body = []
+    for line in lines[i + 2:]:
+        if not line.strip() or "|" not in line:
+            break
+        body.append(table_cells(line))
+    rows = {}
+    for row in TIER_ROWS:
+        matches = [cells[1:] for cells in body if cells[0] == row]
+        values = [TIER_VALUE.fullmatch(cell) for cell in matches[0]] if len(matches) == 1 else []
+        if len(values) == 3 and all(values):
+            rows[row] = [value[1] for value in values]
     return rows
 
 
@@ -160,7 +214,7 @@ def check_orca_skills(r, skill_roots):
 def check_global_routing(r, home, with_orca, agent):
     claude_md, codex_md = home / ".claude/CLAUDE.md", home / ".codex/AGENTS.md"
     stage_owners = ORCA_STAGE_OWNERS if with_orca else STAGE_OWNERS
-    orca_sections = []
+    tier_tables = []
     routing_files = {"claude-code": ("G-claude-routing", claude_md), "codex": ("G-codex-routing", codex_md)}
     for selected, (check, path) in routing_files.items():
         if agent is not None and selected != agent:
@@ -173,17 +227,25 @@ def check_global_routing(r, home, with_orca, agent):
             problems = routing_problems(path, routing, stage_owners)
         summary = f"{path} has the expected stage owners"
         if with_orca:
-            orca = section(text, ORCA_SECTION)
-            orca_sections.append(orca)
+            orca = section(live_markdown(text), ORCA_SECTION)
             if orca is None:
                 problems.append(f"{path} has no '{ORCA_SECTION}' section")
+            else:
+                rows = tier_ids(orca)
+                if rows is None:
+                    problems.append(f"{path}: model tier table with a '{' | '.join(TIER_HEADER)}' header and delimiter row is missing")
+                else:
+                    problems += [f"{path}: model tier row '{row}' is missing or malformed"
+                                 for row in TIER_ROWS if row not in rows]
+                if rows and len(rows) == len(TIER_ROWS):
+                    tier_tables.append(rows)
             summary += " and Orca section"
         r.check(check, problems, summary)
 
-    if with_orca and agent is None and None not in orca_sections:
-        a, b = (tier_ids(body) for body in orca_sections)
-        problems = [f"model tier row '{row.strip('| ')}' is missing, incomplete, or differs in {claude_md} and {codex_md}"
-                    for row in TIER_ROWS if len(a.get(row, [])) != 3 or a.get(row) != b.get(row)]
+    if len(tier_tables) == 2:
+        a, b = tier_tables
+        problems = [f"model tier row '{row}' differs in {claude_md} and {codex_md}"
+                    for row in TIER_ROWS if a[row] != b[row]]
         r.check("G-model-sync", problems, "model tiers match in both files")
 
 

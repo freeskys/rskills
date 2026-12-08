@@ -15,6 +15,7 @@ from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[1] / "skills/rskills-standardize-agent-behavior/scripts/validate.py"
 
+PLAN_ROW = "| Plan, review | `claude-opus-5-5` | `gpt-6.2-sol` | `high` |"
 TIERS = """| Role | Claude | Codex | Effort |
 |---|---|---|---|
 | Plan, review | `claude-opus-5-5` | `gpt-6.2-sol` | `high` |
@@ -225,10 +226,114 @@ class ValidateTest(unittest.TestCase):
     def test_model_ids_out_of_sync(self):
         write(self.home / ".codex/AGENTS.md", "@RTK.md\n\n" + ROUTING.replace("gpt-6-luna", "gpt-6-old"))
         self.assert_fails("G-model-sync", "--with-orca")
+        _, out = self.run_validate("--with-orca")
+        self.assertIn("model tier row 'Execute' differs", out)
+        self.assertNotIn("missing, incomplete", out)
 
     def test_model_tier_row_missing(self):
         write(self.home / ".codex/AGENTS.md", ROUTING.rsplit("| Execute |", 1)[0])
-        self.assert_fails("G-model-sync", "--with-orca")
+        self.assert_fails("G-codex-routing", "--with-orca")
+
+    def test_orca_model_table_is_validated_per_agent(self):
+        header = ROUTING.split("| Plan, review |")[0]
+        no_table = "model tier table with a 'Role | Claude | Codex | Effort' header and delimiter row is missing"
+        rows = lambda *names: tuple(f"model tier row '{name}' is missing or malformed" for name in names)
+        broken = {
+            "empty section": (ROUTING.split("| Role |")[0], (no_table,)),
+            "missing header": (ROUTING.replace("| Role | Claude | Codex | Effort |\n", ""), (no_table,)),
+            "missing delimiter": (ROUTING.replace("|---|---|---|---|\n", ""), (no_table,)),
+            "three-cell delimiter": (ROUTING.replace("|---|---|---|---|", "|---|---|---|"), (no_table,)),
+            "swapped Claude and Codex": (ROUTING.replace("| Claude | Codex |", "| Codex | Claude |"), (no_table,)),
+            "missing Effort column": (ROUTING.replace("| Effort |", "|"), (no_table,)),
+            "swapped table before fenced example": (
+                ROUTING.replace("| Claude | Codex |", "| Codex | Claude |") + "\n```markdown\n" + TIERS + "```\n", (no_table,)),
+            "fenced example only": (ROUTING.replace(TIERS, "~~~~\n" + TIERS + "```\n~~~~\n"), (no_table,)),
+            "table split by fence": (ROUTING.replace(PLAN_ROW, "```\n" + PLAN_ROW + "\n```"), rows("Plan, review")),
+            "empty table": (header, rows("Plan, review", "Execute")),
+            "incomplete row": (ROUTING.replace(" `gpt-6.2-sol` |", " |"), rows("Plan, review")),
+            **{case: (ROUTING.replace(PLAN_ROW, "| Plan, review |" + cells), rows("Plan, review")) for case, cells in {
+                "misplaced spans": " `claude-opus-5-5` `gpt-6.2-sol` `high` | | |",
+                "whitespace-only value": " `claude-opus-5-5` | `  ` | `high` |",
+                "whitespace-only cell": " `claude-opus-5-5` |   | `high` |",
+                "two values in a cell": " `claude-opus-5-5` `extra` | `gpt-6.2-sol` | `high` |",
+                "unquoted text": " `claude-opus-5-5` | `gpt-6.2-sol` or other | `high` |",
+                "extra cell": " `claude-opus-5-5` | `gpt-6.2-sol` | `high` | `extra` |",
+                "empty trailing cell": " `claude-opus-5-5` | `gpt-6.2-sol` | `high` ||",
+            }.items()},
+            "duplicate row": (ROUTING.replace(PLAN_ROW, PLAN_ROW + "\n" + PLAN_ROW), rows("Plan, review")),
+        }
+        for agent, check, name in (("claude-code", "G-claude-routing", ".claude/CLAUDE.md"),
+                                   ("codex", "G-codex-routing", ".codex/AGENTS.md")):
+            path = self.home / name
+            for case, (text, messages) in broken.items():
+                write(path, text)
+                for selection in (("--agent", agent), ()):
+                    with self.subTest(agent=agent, case=case, selection=selection):
+                        flags = ("--with-orca", "--global-only", *selection)
+                        code, out = self.run_validate(*flags)
+                        failed = {line.split()[1] for line in out.splitlines() if line.startswith("FAIL")}
+                        self.assertEqual(code, 1, out)
+                        self.assertEqual(failed, {check}, out)
+                        self.assertNotIn("G-model-sync", out)
+                        for message in messages:
+                            self.assertIn(f"{path}: {message}", out)
+            write(path, ROUTING)
+
+    def test_model_tier_table_accepts_gfm_variants(self):
+        variants = {
+            "no trailing pipes": "\n".join(line.rstrip("|") for line in TIERS.splitlines()) + "\n",
+            "no outer pipes": "\n".join(line.strip("|") for line in TIERS.splitlines()) + "\n",
+            "loose whitespace and aligned delimiter": TIERS
+                .replace("| Role | Claude |", "|  Role|Claude  |")
+                .replace("|---|---|---|---|", "| :--- |:-:| ---: | - |")
+                .replace("| Execute | `claude-sonnet-5-5` |", "|Execute|  `claude-sonnet-5-5`|  ") + "\n\nText after.\n",
+            "fenced example after live table": TIERS + "\n```\n" + TIERS.replace("gpt-6-luna", "gpt-old") + "```\n",
+            "fenced level-two heading before table": "```markdown\n## Example\n```\n\n" + TIERS,
+            "commented level-two heading before table": "<!--\n## Draft\n-->\n\n" + TIERS,
+            "three leading spaces": "".join("   " + line for line in TIERS.splitlines(True)),
+        }
+        for case, tiers in variants.items():
+            write(self.home / ".codex/AGENTS.md", ROUTING.replace(TIERS, tiers))
+            with self.subTest(case=case):
+                code, out = self.run_validate("--with-orca", "--global-only")
+                self.assertEqual(code, 0, out)
+                self.assertIn("PASS  G-codex-routing", out)
+                self.assertIn("PASS  G-model-sync", out)
+
+    def test_orca_section_ignores_fenced_commented_and_indented_copies(self):
+        path = self.home / ".codex/AGENTS.md"
+        routing, orca = ROUTING.split("## Plan execution (Orca)")
+        no_table = (f"{path}: model tier table with a 'Role | Claude | Codex | Effort' "
+                    "header and delimiter row is missing")
+        broken = {
+            "fenced-only section": (routing + "```markdown\n## Plan execution (Orca)" + orca + "```\n",
+                                    f"{path} has no '## Plan execution (Orca)' section"),
+            "comment-only section": (routing + "<!--\n## Plan execution (Orca)" + orca + "-->\n",
+                                     f"{path} has no '## Plan execution (Orca)' section"),
+            "comment-only table": (ROUTING.replace(TIERS, "<!--\n" + TIERS + "-->\n"), no_table),
+            "indented-code-only table": (ROUTING.replace(TIERS, "".join("    " + line for line in TIERS.splitlines(True))),
+                                         no_table),
+            "tab-indented table": (ROUTING.replace(TIERS, "".join("\t" + line for line in TIERS.splitlines(True))),
+                                   no_table),
+        }
+        for case, (text, message) in broken.items():
+            write(path, text)
+            with self.subTest(case=case):
+                code, out = self.run_validate("--with-orca", "--global-only")
+                failed = {line.split()[1] for line in out.splitlines() if line.startswith("FAIL")}
+                self.assertEqual(code, 1, out)
+                self.assertEqual(failed, {"G-codex-routing"}, out)
+                self.assertIn(message, out)
+                self.assertNotIn("G-model-sync", out)
+
+    def test_model_table_is_not_checked_without_orca_or_for_other_agents(self):
+        for name in (".claude/CLAUDE.md", ".codex/AGENTS.md"):
+            write(self.home / name, ROUTING.split("| Role |")[0])
+        for flags in (("--agent", "codex"), ("--agent", "claude-code"), (),
+                      ("--agent", "opencode", "--with-orca")):
+            with self.subTest(flags=flags):
+                _, out = self.run_validate("--global-only", *flags)
+                self.assertNotIn("model tier", out)
 
     def test_orca_owner_drift(self):
         write(self.home / ".codex/AGENTS.md", ROUTING.replace("Orca orchestration", "Local execution"))

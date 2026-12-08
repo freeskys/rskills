@@ -30,7 +30,7 @@ A role is not locked to a vendor. These are the models the skill names itself. E
 | Claude Code | `claude-sonnet-5-5` | `medium` | Fallback execution |
 | Claude Code | `claude-opus-5-5` | `high` | Alternate review |
 | Antigravity | Gemini 4 Neon, Carbon, Hydrogen, or Argon | Keep the effort suffix on the listed ID | Any role. Exact ID comes from `agy models` |
-| OpenCode | Any ID from `opencode models` | Harness default unless the user sets one | Any role |
+| OpenCode | Any ID from `opencode models` | `default` | Any role |
 | Pi | Any ID from `pi --list-models` | Harness default unless the user sets one | Any role |
 | Kilo Code | Any ID from `kilo models` | Harness default unless the user sets one | Any role |
 | Grok Build | Any ID from `grok models` | `default` omits `--effort` | Any role |
@@ -49,9 +49,31 @@ Check each executable with `command -v` or the host shell's equivalent. Query th
 | Kilo Code | `kilo` | `kilo models`. Use the full `provider/model` ID. [CLI reference](https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/code-with-ai/platforms/cli-reference.md) |
 | Grok Build | `grok` | `grok models`. Keep the listed ID. Launch with `grok --model <id>` and `--effort` when Effort is not `default`. [CLI reference](https://docs.grok.com/build/cli/reference) |
 
-For a role launched through Orca, check the corresponding execution host or worktree using its version-matched `orca agent installed --json` and `orca agent models --agent <id> --json`. Check that the worker launch path accepts the selected model and effort for that harness. A catalog entry from the standalone CLI can still be unavailable for an Orca launch. For direct launches use the native catalogs above.
+For direct launches use the native catalogs above.
 
-Distinguish missing harnesses, failed discovery, and successful listings. Mark saved selections you cannot verify. When a catalog is only available interactively, ask the user to confirm the exact picker entry. A successful listing establishes that the harness advertises a model. A short successful turn establishes live access with those credentials.
+### Orca launch check
+
+Keep a workflow-pinned Orca executable. Otherwise use `ORCA_CLI_COMMAND`, then `orca-dev` in a dev checkout (`ORCA_DEV_REPO_ROOT`), then `orca-ide` on Linux outside an Orca terminal, then `orca`. If it cannot run, report the error and do not try another. `ORCA` below stands for that executable. Load `ORCA skills get orca-cli` and `ORCA skills get orchestration`, then require a ready, reachable runtime from `ORCA status --environment <target> --json`. Add the same `--environment <target>` to both catalog commands: `local` for this machine, or a paired server's `<id>`. To start a worker on that server, the Run home uses `worker-start --on <id>` instead, where `--worktree current` is invalid.
+
+For each role launched through Orca, check the saved combination as a whole. These checks are read-only and start no worker.
+
+| Input | Check |
+| --- | --- |
+| Harness | Listed by `ORCA agent installed --environment <target> --json` for the execution host |
+| Model | Listed by `ORCA agent models --agent <id> --environment <target> --json` there, and `ORCA orchestration worker-start --help` accepts `--model` for that agent |
+| Effort | That help accepts `--effort` for the agent, and the model supports the level. `--effort` also requires `--model` |
+| Execution host | The one that will run the worker. Add `--worktree <selector>` to both catalog commands for an existing workspace |
+| Launch preferences | `result.runtime.capabilities` from `ORCA status --environment <target> --json` lists `orchestration.worker-launch-preferences.v1` on the Run home and on any paired execution server. Without it, Orca 1.4.294 refuses `--model` and `--effort` with `incompatible_runtime`. If a release's help and status cannot confirm this, report the override as unverified. This is a launch check, separate from live readiness |
+| Worktree mode | The mode the workflow will launch with, `new-child` by default |
+
+A catalog entry alone, from Orca or the standalone CLI, does not show that the launch works. [Orca orchestration](https://orca.dev/docs/cli/orchestration)
+
+- OpenCode accepts an explicit model only in an existing worktree on an execution host that verifies the CLI version and model. It accepts no effort, so save `default`. An explicit OpenCode model is therefore incompatible with a `new-child` launch.
+- An agent that `worker-start` gives no model override launches with the model from its own config.
+- When an override is unsupported, unlisted, or cannot be verified, report the role and the reason, then ask the user to choose: another combination, no override, or a different worktree mode if the workflow allows it. Do not apply any of these without that choice. An approved no-override launch is a fresh dispatch that omits both `--model` and `--effort`. `worker-start --retry-of` can inherit the retried Dispatch's model and effort.
+- After a launch, compare `launch.requested` with `launch.effective` in the `worker-start --full --json` receipt. Report a missing or different value.
+
+Distinguish missing harnesses, failed discovery, and successful listings. Mark saved selections you cannot verify. When a catalog is only available interactively, ask the user to confirm the exact picker entry. A successful listing establishes that the harness advertises a model. A short successful turn establishes live access with those credentials. Neither shows that an Orca launch will apply the choice.
 
 ## Present and save choices
 
