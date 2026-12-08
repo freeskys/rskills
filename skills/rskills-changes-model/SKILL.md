@@ -20,7 +20,13 @@ The default effort is `medium` for every role.
 
 Review follows Execution unless it has its own saved row or per-run choice: it uses the plan tier of the first harness in this order that is in the snapshot and is a different vendor from the resolved Execution model: Codex, Claude Code, Antigravity, then Grok Build. With the defaults that is Codex `gpt-6.2-sol`; with Codex execution it is Claude Code `claude-opus-5-5`. When none qualifies, or Execution's vendor is unknown, ask the user. Per-task review, whole-branch review, and the review half of every vendor check use this resolved Review.
 
-This skill is the single source for these defaults. Workflow instructions point here instead of keeping their own model table.
+This skill is the single source for these defaults. Workflow instructions point here instead of keeping their own model table. To resolve roles without reading this file, run:
+
+```bash
+python3 "<directory-of-this-skill>/scripts/catalog.py" --defaults
+```
+
+It prints the role defaults, the tier table, and the Review rule from this file as JSON and queries no harness.
 
 ## Models this skill can assign
 
@@ -45,7 +51,7 @@ Before asking which role, harness, or model to use, load every option once:
 python3 "<directory-of-this-skill>/scripts/catalog.py"
 ```
 
-The script checks each harness executable and queries the installed catalogs in parallel. It prints one JSON snapshot. Read every later choice from that snapshot. Do not query a catalog again while the user is choosing. Picking a harness, model, or effort is a lookup in the snapshot.
+The script checks each harness executable and queries the installed catalogs in parallel. It prints one compact JSON snapshot: the defaults above, then each harness's models. A model is listed by ID alone when it supports `medium` or lists no efforts; otherwise its efforts follow. An Orca agent whose list matches its harness shows `same as harness`. Read every later choice from that snapshot. Do not query a catalog again while the user is choosing. Picking a harness, model, or effort is a lookup in the snapshot.
 
 The script caches successful listings at `~/.cache/rskills/harness-catalog.json`. The next run reuses each entry for 24 hours when that executable's path and mtime are unchanged, so detecting the available harnesses and models is a read. A harness that appeared, disappeared, or whose executable changed is the only one queried. Pass `--refresh` when the user asks to reload the catalogs or names a model the snapshot does not list.
 
@@ -67,9 +73,9 @@ For direct launches use the native catalogs above.
 
 ### Orca launch check
 
-Keep a workflow-pinned Orca executable. Otherwise use `ORCA_CLI_COMMAND`, then `orca-dev` in a dev checkout (`ORCA_DEV_REPO_ROOT`), then `orca-ide` on Linux outside an Orca terminal, then `orca`. If it cannot run, report the error and do not try another. `ORCA` below stands for that executable. Load `ORCA skills get orca-cli` and `ORCA skills get orchestration`, then require a ready, reachable runtime from `ORCA status --environment <target> --json`. Add the same `--environment <target>` to both catalog commands: `local` for this machine, or a paired server's `<id>`. To start a worker on that server, the Run home uses `worker-start --on <id>` instead, where `--worktree current` is invalid.
+Keep a workflow-pinned Orca executable. Otherwise use `ORCA_CLI_COMMAND`, then `orca-dev` in a dev checkout (`ORCA_DEV_REPO_ROOT`), then `orca-ide` on Linux outside an Orca terminal, then `orca`. If it cannot run, report the error and do not try another. `ORCA` below stands for that executable. These read-only checks need neither Orca guide. Load `ORCA skills get orchestration` and `ORCA skills get orca-cli` only before the first `worker-start`, once per session. Require a ready, reachable runtime from `ORCA status --environment <target> --json`. Add the same `--environment <target>` to both catalog commands: `local` for this machine, or a paired server's `<id>`. To start a worker on that server, the Run home uses `worker-start --on <id>` instead, where `--worktree current` is invalid.
 
-For each role launched through Orca, check the saved combination as a whole. These checks are read-only and start no worker.
+For each role launched through Orca, check the saved combination as a whole. These checks are read-only and start no worker. Read `ORCA orchestration worker-start --help` once per execution host and session, and reuse it for every role.
 
 | Input | Check |
 | --- | --- |

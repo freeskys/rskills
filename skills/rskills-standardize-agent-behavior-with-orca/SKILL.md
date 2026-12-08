@@ -32,7 +32,7 @@ Keep an executable the active workflow already pins, such as `"$ORCA_CLI_BIN_DIR
 3. `orca-ide`, on Linux outside an Orca-managed terminal. Bare `orca` there is normally the GNOME screen reader.
 4. Otherwise `orca`.
 
-If that executable cannot run, report its exact error and do not try another. Load its version-matched guides with `skills get orca-cli` and `skills get orchestration` before other Orca commands. In the commands below, `ORCA` stands for the resolved executable.
+If that executable cannot run, report its exact error and do not try another. The preflight and launch checks are read-only and need neither Orca guide. Load the version-matched guides, `skills get orchestration` and `skills get orca-cli`, once per session before the first `worker-start`, and reuse them. In the commands below, `ORCA` stands for the resolved executable.
 
 ## Preflight paired Orca setup
 

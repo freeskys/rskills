@@ -27,7 +27,7 @@ The base audit leaves the choice of multi-task execution workflow to the user.
 
 ### Model selection
 
-Before planning or delegating workflow work, apply any explicit per-run model choices, then the repository's `Workflow models` rows in `AGENTS.md`, then the `rskills-changes-model` defaults for roles without an override. A Review without a row follows Execution. Use the Planning choice for the coordinator, Execution for implementation, and Review for task and final review.
+Before planning or delegating workflow work, apply any explicit per-run model choices, then the repository's `Workflow models` rows in `AGENTS.md`, then the `rskills-changes-model` defaults for roles without an override. Read them with that skill's `scripts/catalog.py --defaults` rather than loading the whole skill. A Review without a row follows Execution. Use the Planning choice for the coordinator, Execution for implementation, and Review for task and final review.
 
 Use `rskills-changes-model` when the user asks to set up, add, or change a harness, model, or effort for planning, execution, or review. Naming Grok or an Antigravity Gemini 4 model is that request. The selector works independently of the audit and is available for the base and Orca workflows. Find it in the active agent's skill list or use the [setup instructions](https://github.com/freeskys/rskills#quick-start).
 

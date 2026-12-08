@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """List every workflow harness and its models, reusing a local cache.
 
-Usage: python3 catalog.py [--cache PATH] [--refresh] [--ttl SECONDS]
-Prints one JSON snapshot. A later run skips catalog commands whose executable
+Usage: python3 catalog.py [--cache PATH] [--refresh] [--ttl SECONDS] [--defaults]
+Prints one compact JSON snapshot. A later run skips catalog commands whose executable
 path and mtime are unchanged and whose cached entry is younger than the TTL.
+--defaults prints only the role defaults and tiers read from SKILL.md, querying nothing.
 """
 
 from __future__ import annotations
@@ -21,6 +22,8 @@ from pathlib import Path
 TIMEOUT_SECONDS = 20
 DEFAULT_TTL_SECONDS = 24 * 60 * 60
 SKIP_LINE_PREFIXES = ("available", "default model", "you are", "usage", "models:")
+SKILL = Path(__file__).resolve().parents[1] / "SKILL.md"
+ROLE_EFFORT = "medium"  # every role's effort; efforts are printed only for models without it
 
 
 @dataclass(frozen=True)
@@ -136,6 +139,47 @@ def interpret_orca_models(text: str) -> dict:
         efforts = [effort["value"] for effort in item.get("efforts") or [] if effort.get("value")]
         options.append(model_option(model_id, efforts, item.get("defaultEffort")))
     return {"models": options, "error": None}
+
+
+def compact_models(models: list[dict]) -> list:
+    """An ID alone when the model takes the role effort or lists none; else the ID with what differs."""
+    compact = []
+    for model in models:
+        extra = {}
+        if model["efforts"] and ROLE_EFFORT not in model["efforts"]:
+            extra["efforts"] = model["efforts"]
+        if model["default"]:
+            extra["default"] = True
+        compact.append({"id": model["id"], **extra} if extra else model["id"])
+    return compact
+
+
+def skill_tables(text: str) -> dict[str, list[dict]]:
+    """Map each table's header to its rows, as header-to-cell dicts. The first table with a header wins;
+    tables inside code fences are examples and are skipped."""
+    tables, header, fenced = {}, None, False
+    for line in text.splitlines():
+        fenced ^= line.startswith("```")
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")] if line.startswith("|") and not fenced else None
+        if cells is None:
+            header = None
+        elif header is None:
+            header, key = cells, " | ".join(cells)
+            rows = [] if key in tables else tables.setdefault(key, [])  # a later duplicate is ignored
+        elif not set("".join(cells)) <= set("-: "):
+            rows.append(dict(zip(header, cells)))
+    return tables
+
+
+def read_defaults() -> dict:
+    text = SKILL.read_text()
+    tables = skill_tables(text)
+    review = next((line for line in text.splitlines() if line.startswith("Review follows Execution")), None)
+    return {
+        "roles": tables.get("Role | Harness | Model | Effort", []),
+        "tiers": tables.get("Harness | Plan tier | Execute tier | Effort", []),
+        "review": review,
+    }
 
 
 def fingerprint(path: Path) -> str:
@@ -293,7 +337,7 @@ def query_orca_installed(executable: str) -> dict:
 def public_orca(executable: str | None, agents: list[dict], error: str | None, cached: bool) -> dict:
     visible = []
     for agent in agents:
-        row = {"id": agent["id"], "models": agent.get("models", []), "error": agent.get("error")}
+        row = {"id": agent["id"], "models": compact_models(agent.get("models", [])), "error": agent.get("error")}
         if agent.get("note"):
             row["note"] = agent["note"]
         visible.append(row)
@@ -391,10 +435,12 @@ def build_snapshot(cache_path: Path, refresh: bool, ttl: int, now: float | None 
     orca, stored_orca = resolve_orca(shutil.which("orca"), entries.get("orca"), moment, ttl, refresh)
     entries = without_or_with(entries, "orca", stored_orca)
     write_cache(cache_path, entries)
-    return {
-        "harnesses": [rows[spec.id] for spec in HARNESSES],
-        "orca": orca,
-    }
+    harnesses = [{**rows[spec.id], "models": compact_models(rows[spec.id]["models"])} for spec in HARNESSES]
+    listed = {row["id"]: row["models"] for row in harnesses if row["models"]}
+    for agent in orca["agents"]:
+        if agent["models"] and agent["models"] == listed.get(agent["id"]):
+            agent["models"] = "same as harness"
+    return {"defaults": read_defaults(), "harnesses": harnesses, "orca": orca}
 
 
 def without_or_with(entries: dict, key: str, stored: dict | None) -> dict:
@@ -411,13 +457,14 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--cache", type=Path, default=default_cache_path())
     parser.add_argument("--refresh", action="store_true")
     parser.add_argument("--ttl", type=int, default=DEFAULT_TTL_SECONDS)
+    parser.add_argument("--defaults", action="store_true", help="print only the defaults from SKILL.md")
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(sys.argv[1:] if argv is None else argv)
-    snapshot = build_snapshot(args.cache, args.refresh, args.ttl)
-    json.dump(snapshot, sys.stdout, indent=2)
+    snapshot = {"defaults": read_defaults()} if args.defaults else build_snapshot(args.cache, args.refresh, args.ttl)
+    json.dump(snapshot, sys.stdout, separators=(",", ":"))
     sys.stdout.write("\n")
     return 0
 

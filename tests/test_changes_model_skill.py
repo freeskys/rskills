@@ -44,7 +44,12 @@ class ChangesModelSkillTest(unittest.TestCase):
         self.assertIn("there is no requested value to match", ORCA)
         self.assertIn("a succeeded review Task is not one", ORCA)
         self.assertIn("--base-branch", ORCA)
-        self.assertIn("`ORCA skills get orca-cli` and `ORCA skills get orchestration`", SKILL)
+        for text in (SKILL, ORCA):
+            self.assertIn("need neither Orca guide", text)
+            self.assertIn("once per session", text)
+        self.assertIn("Read `ORCA orchestration worker-start --help` once per execution host", SKILL)
+        self.assertIn("catalog.py\" --defaults", SKILL)
+        self.assertIn("catalog.py --defaults", BASE)
         self.assertIn("except OpenCode, which saves `default` because it accepts no effort", SKILL)
         self.assertIn("| Planning | Codex | `gpt-6.2-sol` | `medium` |", SKILL)
         self.assertIn("| Execution | Claude Code | `claude-sonnet-5-5` | `medium` |", SKILL)

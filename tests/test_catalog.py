@@ -13,6 +13,10 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "skills/rskills-changes-model/scripts/catalog.py"
 
 
+def ids(models):
+    return [model if isinstance(model, str) else model["id"] for model in models]
+
+
 def write_executable(path: Path, body: str) -> None:
     path.write_text(textwrap.dedent(body).lstrip("\n"))
     path.chmod(path.stat().st_mode | stat.S_IEXEC)
@@ -89,6 +93,7 @@ class CatalogScriptTest(unittest.TestCase):
             check=False,
         )
         self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.stdout = completed.stdout
         return json.loads(completed.stdout)
 
     def queries(self):
@@ -97,22 +102,47 @@ class CatalogScriptTest(unittest.TestCase):
     def test_first_run_lists_every_installed_catalog(self):
         snapshot = self.run_catalog()
         by_id = {item["id"]: item for item in snapshot["harnesses"]}
-        self.assertEqual([model["id"] for model in by_id["grok"]["models"]], ["grok-4.7", "grok-4.6"])
-        self.assertTrue(by_id["grok"]["models"][0]["default"])
-        self.assertEqual(by_id["codex"]["models"][0]["efforts"], ["medium", "high"])
-        self.assertEqual(by_id["codex"]["models"][0]["default_effort"], "high")
-        self.assertEqual([model["id"] for model in by_id["opencode"]["models"]], ["provider/model-a", "provider/model-b"])
-        self.assertEqual(by_id["claude"]["models"][0]["id"], "claude-sonnet-5-5")
-        self.assertEqual(by_id["claude"]["models"][0]["efforts"], ["medium", "high"])
+        self.assertEqual(by_id["grok"]["models"], [{"id": "grok-4.7", "default": True}, "grok-4.6"])
+        # A model that supports medium, the effort every role uses, is listed by ID alone.
+        self.assertEqual(by_id["codex"]["models"], ["gpt-6.2-sol"])
+        self.assertEqual(by_id["opencode"]["models"], ["provider/model-a", "provider/model-b"])
+        self.assertEqual(by_id["claude"]["models"], ["claude-sonnet-5-5"])
+        self.assertNotIn("\n ", self.stdout.strip())
         self.assertFalse(by_id["pi"]["installed"])
         self.assertFalse(by_id["kilo"]["installed"])
         self.assertFalse(by_id["antigravity"]["installed"])
-        self.assertEqual(snapshot["orca"]["agents"][0]["models"][0]["id"], "grok-4.7")
+        # Without medium, the efforts the model does list are kept so the picker can choose the first.
+        self.assertEqual(snapshot["orca"]["agents"][0]["models"], [{"id": "grok-4.7", "efforts": ["high", "low"]}])
         self.assertIn("grok", self.queries())
         self.assertIn("codex", self.queries())
         self.assertIn("opencode", self.queries())
         self.assertNotIn("claude", self.queries())
         self.assertTrue(any(line.startswith("orca ") for line in self.queries()))
+
+    def test_orca_agent_matching_its_harness_is_not_repeated(self):
+        write_executable(self.bin / "orca", """\
+            #!/bin/sh
+            if [ "$2" = "installed" ]; then
+              printf '%s\\n' '{"result":{"agents":[{"id":"codex"}]}}'
+            else
+              printf '%s\\n' '{"result":{"models":[{"id":"gpt-6.2-sol","efforts":[{"value":"medium"}]}]}}'
+            fi
+            """)
+        snapshot = self.run_catalog()
+        self.assertEqual(snapshot["orca"]["agents"][0]["models"], "same as harness")
+
+    def test_defaults_come_from_the_skill_without_querying(self):
+        defaults = self.run_catalog("--defaults")
+        self.assertEqual(self.queries(), [])
+        self.assertEqual(set(defaults), {"defaults"})
+        roles = {row["Role"]: row for row in defaults["defaults"]["roles"]}
+        self.assertEqual(roles["Execution"]["Model"], "`claude-sonnet-5-5`")
+        self.assertNotIn("Review", roles)
+        tiers = {row["Harness"]: row for row in defaults["defaults"]["tiers"]}
+        self.assertEqual(tiers["Grok Build"]["Plan tier"], "`grok-4.7`")
+        self.assertTrue(defaults["defaults"]["review"].startswith("Review follows Execution"))
+        snapshot = self.run_catalog()
+        self.assertEqual(snapshot["defaults"], defaults["defaults"])
 
     def test_second_run_reuses_the_cache(self):
         self.run_catalog()
