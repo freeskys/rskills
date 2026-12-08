@@ -1,6 +1,6 @@
 # Orca audit fixes
 
-> **Status: IN PROGRESS.**
+> **Status: IMPLEMENTED.**
 
 > **Execution:** Orca orchestration runs the independent tasks in child worktrees with cross-vendor review.
 
@@ -65,4 +65,4 @@ sequenceDiagram
 ## Coordinator integration
 
 - [x] Update the matching Orca coordinator sections in `~/.codex/AGENTS.md` and `~/.claude/CLAUDE.md` to gate dependents before prerequisites start, require an explicit review pass, integrate the reviewed commit, and use a checkout containing it before releasing the dependent. Keep the user’s existing routing and pairing.
-- [ ] Integrate reviewed changes, run the full suite, and arrange whole-change review. Leave the user's branch changes uncommitted.
+- [x] Integrate reviewed changes, run the full suite, and arrange whole-change review. Leave the user's branch changes uncommitted.
