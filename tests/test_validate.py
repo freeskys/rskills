@@ -15,11 +15,10 @@ from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[1] / "skills/rskills-standardize-agent-behavior/scripts/validate.py"
 
-PLAN_ROW = "| Plan, review | `claude-opus-5-5` | `gpt-6.2-sol` | `high` |"
-TIERS = """| Role | Claude | Codex | Effort |
+ROLE_TABLE = """| Role | Harness | Model | Effort |
 |---|---|---|---|
-| Plan, review | `claude-opus-5-5` | `gpt-6.2-sol` | `high` |
-| Execute | `claude-sonnet-5-5` | `gpt-6-luna` | `medium` |
+| Planning | `harness-a` | `model-a` | `medium` |
+| Execution | `harness-b` | `model-b` | `medium` |
 """
 OWNERS = """| Stage | Owner |
 |---|---|
@@ -36,9 +35,11 @@ OWNERS = """| Stage | Owner |
 | Security review | `security-reviewer` |
 | Explore code | CodeGraph |
 """
-ROUTING = "## Skill routing\n\n" + OWNERS + "\n## Plan execution (Orca)\n\n" + TIERS
+ORCA_POINTER = "Role models: the repo's `## Workflow models` rows, then the `rskills-changes-model` defaults.\n"
+ROUTING = "## Skill routing\n\n" + OWNERS + "\n## Plan execution (Orca)\n\n" + ORCA_POINTER
 STATUS_RULE = "## Plans and Specs — Status Tags\n\nrules\n"
 DIAGRAM_RULE = "<!-- rskills:superpowers-sequence-diagrams -->"
+DESIGN_DOC_RULE = "<!-- rskills:superpowers-minimal-design-docs -->"
 DIAGRAM = "## Sequence diagram\n\n```mermaid\nsequenceDiagram\n    A->>B: Request\n```\n"
 
 
@@ -152,13 +153,12 @@ class ValidateTest(unittest.TestCase):
                 self.assertNotIn("G-codex-superpowers", out)
                 self.assertNotIn("G-claude-superpowers", out)
 
-    def test_single_agent_orca_audit_skips_pair_comparison(self):
+    def test_single_agent_orca_audit_checks_orca_skills(self):
         shutil.rmtree(self.home / ".claude")
         flags = ("--agent", "codex", "--with-orca", "--global-only")
         code, out = self.run_validate(*flags)
         self.assertEqual(code, 0, out)
         self.assertIn("PASS  G-orca-skills", out)
-        self.assertNotIn("G-model-sync", out)
         (self.home / ".agents/skills/orchestration/SKILL.md").unlink()
         self.assert_fails("G-orca-skills", *flags)
 
@@ -202,12 +202,10 @@ class ValidateTest(unittest.TestCase):
         self.assertIn("PASS  R-agents", out)
         self.assertNotIn("Orca", out)
         self.assertNotIn("G-orca-skills", out)
-        self.assertNotIn("G-model-sync", out)
 
     def test_orca_setup_passes_with_original_checks(self):
         code, out = self.run_validate("--with-orca")
         self.assertEqual(code, 0, out)
-        self.assertIn("PASS  G-model-sync", out)
         self.assertIn("PASS  G-orca-skills", out)
         self.assertIn("PASS  R-agents", out)
 
@@ -223,44 +221,20 @@ class ValidateTest(unittest.TestCase):
         write(self.home / ".codex/AGENTS.md", "@RTK.md\n")
         self.assert_fails("G-codex-routing")
 
-    def test_model_ids_out_of_sync(self):
-        write(self.home / ".codex/AGENTS.md", "@RTK.md\n\n" + ROUTING.replace("gpt-6-luna", "gpt-6-old"))
-        self.assert_fails("G-model-sync", "--with-orca")
-        _, out = self.run_validate("--with-orca")
-        self.assertIn("model tier row 'Execute' differs", out)
-        self.assertNotIn("missing, incomplete", out)
-
-    def test_model_tier_row_missing(self):
-        write(self.home / ".codex/AGENTS.md", ROUTING.rsplit("| Execute |", 1)[0])
-        self.assert_fails("G-codex-routing", "--with-orca")
-
-    def test_orca_model_table_is_validated_per_agent(self):
-        header = ROUTING.split("| Plan, review |")[0]
-        no_table = "model tier table with a 'Role | Claude | Codex | Effort' header and delimiter row is missing"
-        rows = lambda *names: tuple(f"model tier row '{name}' is missing or malformed" for name in names)
+    def test_orca_section_must_point_at_changes_model(self):
+        no_pointer = "the Orca section must say role models come from rskills-changes-model"
+        table = "remove the role model table; role defaults live in rskills-changes-model"
+        routing = ROUTING.replace(ORCA_POINTER, "")
         broken = {
-            "empty section": (ROUTING.split("| Role |")[0], (no_table,)),
-            "missing header": (ROUTING.replace("| Role | Claude | Codex | Effort |\n", ""), (no_table,)),
-            "missing delimiter": (ROUTING.replace("|---|---|---|---|\n", ""), (no_table,)),
-            "three-cell delimiter": (ROUTING.replace("|---|---|---|---|", "|---|---|---|"), (no_table,)),
-            "swapped Claude and Codex": (ROUTING.replace("| Claude | Codex |", "| Codex | Claude |"), (no_table,)),
-            "missing Effort column": (ROUTING.replace("| Effort |", "|"), (no_table,)),
-            "swapped table before fenced example": (
-                ROUTING.replace("| Claude | Codex |", "| Codex | Claude |") + "\n```markdown\n" + TIERS + "```\n", (no_table,)),
-            "fenced example only": (ROUTING.replace(TIERS, "~~~~\n" + TIERS + "```\n~~~~\n"), (no_table,)),
-            "table split by fence": (ROUTING.replace(PLAN_ROW, "```\n" + PLAN_ROW + "\n```"), rows("Plan, review")),
-            "empty table": (header, rows("Plan, review", "Execute")),
-            "incomplete row": (ROUTING.replace(" `gpt-6.2-sol` |", " |"), rows("Plan, review")),
-            **{case: (ROUTING.replace(PLAN_ROW, "| Plan, review |" + cells), rows("Plan, review")) for case, cells in {
-                "misplaced spans": " `claude-opus-5-5` `gpt-6.2-sol` `high` | | |",
-                "whitespace-only value": " `claude-opus-5-5` | `  ` | `high` |",
-                "whitespace-only cell": " `claude-opus-5-5` |   | `high` |",
-                "two values in a cell": " `claude-opus-5-5` `extra` | `gpt-6.2-sol` | `high` |",
-                "unquoted text": " `claude-opus-5-5` | `gpt-6.2-sol` or other | `high` |",
-                "extra cell": " `claude-opus-5-5` | `gpt-6.2-sol` | `high` | `extra` |",
-                "empty trailing cell": " `claude-opus-5-5` | `gpt-6.2-sol` | `high` ||",
-            }.items()},
-            "duplicate row": (ROUTING.replace(PLAN_ROW, PLAN_ROW + "\n" + PLAN_ROW), rows("Plan, review")),
+            "no pointer": (routing, (no_pointer,)),
+            "pointer only in a fence": (routing + "```\n" + ORCA_POINTER + "```\n", (no_pointer,)),
+            "role table": (ROUTING + "\n" + ROLE_TABLE, (table,)),
+            "role table without pointer": (routing + ROLE_TABLE, (no_pointer, table)),
+            "role table without outer pipes": (
+                ROUTING + "\n" + "\n".join(line.strip("|") for line in ROLE_TABLE.splitlines()) + "\n", (table,)),
+            "role table with aligned delimiter": (
+                ROUTING + "\n" + ROLE_TABLE.replace("|---|---|---|---|", "| :--- |:-:| ---: | - |"), (table,)),
+            "role table with other columns": (ROUTING + "\n| Role | Model |\n|---|---|\n| Review | `model-c` |\n", (table,)),
         }
         for agent, check, name in (("claude-code", "G-claude-routing", ".claude/CLAUDE.md"),
                                    ("codex", "G-codex-routing", ".codex/AGENTS.md")):
@@ -269,71 +243,42 @@ class ValidateTest(unittest.TestCase):
                 write(path, text)
                 for selection in (("--agent", agent), ()):
                     with self.subTest(agent=agent, case=case, selection=selection):
-                        flags = ("--with-orca", "--global-only", *selection)
-                        code, out = self.run_validate(*flags)
+                        code, out = self.run_validate("--with-orca", "--global-only", *selection)
                         failed = {line.split()[1] for line in out.splitlines() if line.startswith("FAIL")}
                         self.assertEqual(code, 1, out)
                         self.assertEqual(failed, {check}, out)
-                        self.assertNotIn("G-model-sync", out)
                         for message in messages:
                             self.assertIn(f"{path}: {message}", out)
             write(path, ROUTING)
 
-    def test_model_tier_table_accepts_gfm_variants(self):
-        variants = {
-            "no trailing pipes": "\n".join(line.rstrip("|") for line in TIERS.splitlines()) + "\n",
-            "no outer pipes": "\n".join(line.strip("|") for line in TIERS.splitlines()) + "\n",
-            "loose whitespace and aligned delimiter": TIERS
-                .replace("| Role | Claude |", "|  Role|Claude  |")
-                .replace("|---|---|---|---|", "| :--- |:-:| ---: | - |")
-                .replace("| Execute | `claude-sonnet-5-5` |", "|Execute|  `claude-sonnet-5-5`|  ") + "\n\nText after.\n",
-            "fenced example after live table": TIERS + "\n```\n" + TIERS.replace("gpt-6-luna", "gpt-old") + "```\n",
-            "fenced level-two heading before table": "```markdown\n## Example\n```\n\n" + TIERS,
-            "commented level-two heading before table": "<!--\n## Draft\n-->\n\n" + TIERS,
-            "three leading spaces": "".join("   " + line for line in TIERS.splitlines(True)),
-        }
-        for case, tiers in variants.items():
-            write(self.home / ".codex/AGENTS.md", ROUTING.replace(TIERS, tiers))
+    def test_orca_section_ignores_fenced_commented_and_indented_copies(self):
+        path = self.home / ".codex/AGENTS.md"
+        routing, orca = ROUTING.split("## Plan execution (Orca)")
+        missing = f"{path} has no '## Plan execution (Orca)' section"
+        for case, text in {"fenced-only section": routing + "```markdown\n## Plan execution (Orca)" + orca + "```\n",
+                           "comment-only section": routing + "<!--\n## Plan execution (Orca)" + orca + "-->\n"}.items():
+            write(path, text)
+            with self.subTest(case=case):
+                code, out = self.run_validate("--with-orca", "--global-only")
+                self.assertEqual(code, 1, out)
+                self.assertIn(missing, out)
+        for case, table in {"fenced table": "```\n" + ROLE_TABLE + "```\n",
+                            "commented table": "<!--\n" + ROLE_TABLE + "-->\n",
+                            "indented-code table": "".join("    " + line for line in ROLE_TABLE.splitlines(True))}.items():
+            write(path, ROUTING + "\n" + table)
             with self.subTest(case=case):
                 code, out = self.run_validate("--with-orca", "--global-only")
                 self.assertEqual(code, 0, out)
                 self.assertIn("PASS  G-codex-routing", out)
-                self.assertIn("PASS  G-model-sync", out)
 
-    def test_orca_section_ignores_fenced_commented_and_indented_copies(self):
-        path = self.home / ".codex/AGENTS.md"
-        routing, orca = ROUTING.split("## Plan execution (Orca)")
-        no_table = (f"{path}: model tier table with a 'Role | Claude | Codex | Effort' "
-                    "header and delimiter row is missing")
-        broken = {
-            "fenced-only section": (routing + "```markdown\n## Plan execution (Orca)" + orca + "```\n",
-                                    f"{path} has no '## Plan execution (Orca)' section"),
-            "comment-only section": (routing + "<!--\n## Plan execution (Orca)" + orca + "-->\n",
-                                     f"{path} has no '## Plan execution (Orca)' section"),
-            "comment-only table": (ROUTING.replace(TIERS, "<!--\n" + TIERS + "-->\n"), no_table),
-            "indented-code-only table": (ROUTING.replace(TIERS, "".join("    " + line for line in TIERS.splitlines(True))),
-                                         no_table),
-            "tab-indented table": (ROUTING.replace(TIERS, "".join("\t" + line for line in TIERS.splitlines(True))),
-                                   no_table),
-        }
-        for case, (text, message) in broken.items():
-            write(path, text)
-            with self.subTest(case=case):
-                code, out = self.run_validate("--with-orca", "--global-only")
-                failed = {line.split()[1] for line in out.splitlines() if line.startswith("FAIL")}
-                self.assertEqual(code, 1, out)
-                self.assertEqual(failed, {"G-codex-routing"}, out)
-                self.assertIn(message, out)
-                self.assertNotIn("G-model-sync", out)
-
-    def test_model_table_is_not_checked_without_orca_or_for_other_agents(self):
+    def test_orca_section_is_not_checked_without_orca_or_for_other_agents(self):
         for name in (".claude/CLAUDE.md", ".codex/AGENTS.md"):
-            write(self.home / name, ROUTING.split("| Role |")[0])
+            write(self.home / name, ROUTING.replace(ORCA_POINTER, ROLE_TABLE))
         for flags in (("--agent", "codex"), ("--agent", "claude-code"), (),
                       ("--agent", "opencode", "--with-orca")):
             with self.subTest(flags=flags):
                 _, out = self.run_validate("--global-only", *flags)
-                self.assertNotIn("model tier", out)
+                self.assertNotIn("rskills-changes-model", out)
 
     def test_orca_owner_drift(self):
         write(self.home / ".codex/AGENTS.md", ROUTING.replace("Orca orchestration", "Local execution"))
@@ -610,6 +555,62 @@ class ValidateTest(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("FAIL  R-sequence-diagram", out)
         self.assertIn("missing-revision", out)
+
+    def test_workflow_models_section(self):
+        intro = ("Use these repository model overrides for the corresponding roles. Roles without a row use the "
+                 "`rskills-changes-model` defaults. A Review without a row follows Execution: the plan tier of a "
+                 "different vendor. Resolve them before starting or delegating work.\n\n")
+        old_intro = ("Use these repository model overrides for the corresponding roles. Roles without a row inherit "
+                     "the workflow defaults. Resolve them before starting or delegating work.\n\n")
+        head = "| Role | Harness | Model | Effort |\n| --- | --- | --- | --- |\n"
+        review_claude = "| Review | claude | `claude-opus-5-5` | `medium` |\n"
+        cases = {
+            "current intro": (intro + head + "| Planning | claude | `claude-opus-5-5` | `medium` |\n", set()),
+            "old intro": (old_intro + head + "| Planning | claude | `claude-opus-5-5` | `medium` |\n", {"intro"}),
+            # The default Execution lives in rskills-changes-model; the validator keeps no copy of it.
+            "review without saved execution": (intro + head + review_claude, set()),
+            "review same vendor as saved execution": (
+                intro + head + "| Execution | codex | `gpt-6-luna` | `medium` |\n| Review | codex | `gpt-6.2-sol` | `medium` |\n",
+                {"vendor"}),
+            "review other vendor": (
+                intro + head + "| Execution | codex | `gpt-6-luna` | `medium` |\n" + review_claude, set()),
+            "review on aggregator harness": (intro + head + "| Review | opencode | `claude-agent/opus` | `default` |\n", set()),
+        }
+        messages = {"intro": "AGENTS.md: update the '## Workflow models' intro; a Review without a row follows Execution",
+                    "vendor": "AGENTS.md: the Review row uses the same vendor as Execution"}
+        for case, (body, expected) in cases.items():
+            write(self.repo / "AGENTS.md", f"# AGENTS.md\n\n{STATUS_RULE}\n## Workflow models\n\n{body}")
+            with self.subTest(case=case):
+                code, out = self.run_validate("--repo-only")
+                self.assertEqual(code, 0, out)
+                for key, message in messages.items():
+                    (self.assertIn if key in expected else self.assertNotIn)(message, out)
+
+    def test_workflow_models_check_needs_the_section(self):
+        code, out = self.run_validate("--repo-only")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("R-workflow-models", out)
+
+    def test_design_doc_check_is_opt_in(self):
+        write(self.repo / "docs/superpowers/specs/s.md", "# Spec\n> **Status: NOT IMPLEMENTED.**\n")
+        code, out = self.run_validate("--repo-only")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("R-design-doc", out)
+
+    def test_design_doc_checks_changed_specs_only(self):
+        write(self.repo / "AGENTS.md", f"# AGENTS.md\n\n{STATUS_RULE}\n{DESIGN_DOC_RULE}\n")
+        self.git("add", ".")
+        self.git("commit", "-qm", "Baseline")
+        doc = "# Design\n> **Status: NOT IMPLEMENTED.**\n\n"
+        sections = "## Goal\n\nWhy.\n\n## Approaches\n\n- A (chosen).\n\n## Design\n\nHow.\n"
+        write(self.repo / "docs/superpowers/specs/good.md", doc + sections)
+        write(self.repo / "docs/superpowers/specs/no-design.md", doc + sections.split("## Design")[0])
+        write(self.repo / "docs/superpowers/specs/fenced.md", doc + f"```markdown\n{sections}```\n")
+        write(self.repo / "docs/superpowers/plans/plan.md", doc + "No design sections.\n")
+        code, out = self.run_validate("--repo-only")
+        self.assertEqual(code, 0, out)
+        warnings = {line.split()[2] for line in out.splitlines() if line.startswith("WARN  R-design-doc")}
+        self.assertEqual(warnings, {"docs/superpowers/specs/no-design.md", "docs/superpowers/specs/fenced.md"}, out)
 
 
 if __name__ == "__main__":

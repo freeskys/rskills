@@ -40,10 +40,8 @@ STAGE_OWNERS = {
     "Explore code": ("CodeGraph",),
 }
 ORCA_STAGE_OWNERS = {**STAGE_OWNERS, "Execute a plan with 2+ tasks": ("Orca orchestration",)}
-TIER_HEADER = ["Role", "Claude", "Codex", "Effort"]
-TIER_ROWS = ("Plan, review", "Execute")
-TIER_DELIMITER = re.compile(r":?-+:?")
-TIER_VALUE = re.compile(r"`([^`]*[^`\s][^`]*)`")
+TABLE_DELIMITER = re.compile(r":?-+:?")
+MODEL_SOURCE = "rskills-changes-model"  # owns the Planning, Execution, and Review defaults
 # Repo skills that shadow a superpowers stage owner or change the agent's voice.
 CLASHING_SKILLS = {
     "tdd-workflow", "security-review", "verification-loop", "code-review",
@@ -57,6 +55,12 @@ CURSORRULES_MAX_LINES = 5
 STATUS_LINE = re.compile(r"^> \*\*Status: (NOT IMPLEMENTED|IN PROGRESS|IMPLEMENTED)\.\*\*")
 SUPERPOWERS_DOC_DIRS = tuple(Path("docs/superpowers") / name for name in ("plans", "specs"))
 DIAGRAM_RULE = "<!-- rskills:superpowers-sequence-diagrams -->"
+DESIGN_DOC_RULE = "<!-- rskills:superpowers-minimal-design-docs -->"
+DESIGN_DOC_SECTIONS = ("Goal", "Approaches", "Design")
+WORKFLOW_MODELS = "## Workflow models"
+REVIEW_FOLLOWS = "A Review without a row follows Execution"
+# Harnesses whose models all come from one vendor; OpenCode, Pi, and Kilo Code route to many.
+HARNESS_VENDORS = {"claude": "Anthropic", "codex": "OpenAI", "antigravity": "Google", "grok": "xAI"}
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 COMMENT_OPEN = re.compile(r" {0,3}<!--")
 TABLE_INDENT = re.compile(r" {0,3}\S")
@@ -145,30 +149,15 @@ def live_markdown(text):
     return "\n".join(lines) + "\n"
 
 
-def tier_ids(text):
-    """Return None if live_markdown text has no Role | Claude | Codex | Effort table, else the
-    Claude, Codex and Effort values of each tier row that is well formed and appears once."""
-    # shortcut: escaped pipes inside cells are not handled; the documented table has none.
+def has_role_table(text):
+    """Return True if live_markdown text has a table whose header starts with a Role column,
+    whatever harness, vendor, or model columns follow."""
     # Lines indented four or more columns are indented code, not table rows.
     lines = [line if TABLE_INDENT.match(line) else "" for line in text.splitlines()]
-    for i, line in enumerate(lines[:-1]):
-        delimiter = table_cells(lines[i + 1])
-        if table_cells(line) == TIER_HEADER and len(delimiter) == 4 and all(TIER_DELIMITER.fullmatch(c) for c in delimiter):
-            break
-    else:
-        return None
-    body = []
-    for line in lines[i + 2:]:
-        if not line.strip() or "|" not in line:
-            break
-        body.append(table_cells(line))
-    rows = {}
-    for row in TIER_ROWS:
-        matches = [cells[1:] for cells in body if cells[0] == row]
-        values = [TIER_VALUE.fullmatch(cell) for cell in matches[0]] if len(matches) == 1 else []
-        if len(values) == 3 and all(values):
-            rows[row] = [value[1] for value in values]
-    return rows
+    return any((header := table_cells(line))[:1] == ["Role"]
+               and len(cells := table_cells(nxt)) == len(header)
+               and all(TABLE_DELIMITER.fullmatch(c) for c in cells)
+               for line, nxt in zip(lines, lines[1:]))
 
 
 def matching_lines(path, pattern):
@@ -214,7 +203,6 @@ def check_orca_skills(r, skill_roots):
 def check_global_routing(r, home, with_orca, agent):
     claude_md, codex_md = home / ".claude/CLAUDE.md", home / ".codex/AGENTS.md"
     stage_owners = ORCA_STAGE_OWNERS if with_orca else STAGE_OWNERS
-    tier_tables = []
     routing_files = {"claude-code": ("G-claude-routing", claude_md), "codex": ("G-codex-routing", codex_md)}
     for selected, (check, path) in routing_files.items():
         if agent is not None and selected != agent:
@@ -231,22 +219,12 @@ def check_global_routing(r, home, with_orca, agent):
             if orca is None:
                 problems.append(f"{path} has no '{ORCA_SECTION}' section")
             else:
-                rows = tier_ids(orca)
-                if rows is None:
-                    problems.append(f"{path}: model tier table with a '{' | '.join(TIER_HEADER)}' header and delimiter row is missing")
-                else:
-                    problems += [f"{path}: model tier row '{row}' is missing or malformed"
-                                 for row in TIER_ROWS if row not in rows]
-                if rows and len(rows) == len(TIER_ROWS):
-                    tier_tables.append(rows)
+                if MODEL_SOURCE not in orca:
+                    problems.append(f"{path}: the Orca section must say role models come from {MODEL_SOURCE}")
+                if has_role_table(orca):
+                    problems.append(f"{path}: remove the role model table; role defaults live in {MODEL_SOURCE}")
             summary += " and Orca section"
         r.check(check, problems, summary)
-
-    if len(tier_tables) == 2:
-        a, b = tier_tables
-        problems = [f"model tier row '{row}' differs in {claude_md} and {codex_md}"
-                    for row in TIER_ROWS if a[row] != b[row]]
-        r.check("G-model-sync", problems, "model tiers match in both files")
 
 
 def check_claude_setup(r, home):
@@ -497,19 +475,47 @@ def changed_superpowers_docs(repo, diff_base):
                   and path.suffix == ".md" and (repo / path).is_file())
 
 
-def check_sequence_diagrams(r, repo, diff_base):
-    check = "R-sequence-diagram"
+def changed_docs_or_fail(r, check, repo, diff_base):
+    """Return the changed Superpowers docs, or None after reporting why they could not be listed."""
     try:
-        docs = changed_superpowers_docs(repo, diff_base)
+        return changed_superpowers_docs(repo, diff_base)
     except ValueError as error:
         r.add("FAIL", check, str(error))
-        return
     except subprocess.CalledProcessError as error:
         r.add("FAIL", check, f"could not identify changed Superpowers docs: {os.fsdecode(error.stderr).strip()}")
-        return
+    return None
+
+
+def check_sequence_diagrams(r, docs, repo):
     problems = [f"{path} needs a '## Sequence diagram' section with a Mermaid sequence diagram or an Omitted reason"
                 for path in docs if not has_sequence_diagram_section(read(repo / path) or "")]
-    r.check(check, problems, "changed Superpowers specs and plans include a sequence diagram or omission", level="WARN")
+    r.check("R-sequence-diagram", problems,
+            "changed Superpowers specs and plans include a sequence diagram or omission", level="WARN")
+
+
+def check_design_docs(r, docs, repo):
+    problems = []
+    for path in docs:
+        if path.parent.name != "specs":
+            continue
+        text = live_markdown(read(repo / path) or "")
+        missing = [s for s in DESIGN_DOC_SECTIONS if not re.search(rf"^## {s}[ \t]*$", text, re.M)]
+        if missing:
+            problems.append(f"{path} needs {', '.join(f'## {s}' for s in missing)}")
+    r.check("R-design-doc", problems, "changed Superpowers specs have Goal, Approaches, and Design sections", level="WARN")
+
+
+def workflow_models_problems(text):
+    problems = [] if REVIEW_FOLLOWS in text else [
+        f"AGENTS.md: update the '{WORKFLOW_MODELS}' intro; a Review without a row follows Execution"]
+    harness = {cells[0]: cells[1] for line in text.splitlines()
+               if len(cells := table_cells(line)) >= 2 and cells[0] in ("Execution", "Review")}
+    # shortcut: needs both rows saved; the default Execution lives in rskills-changes-model, not here.
+    vendors = [HARNESS_VENDORS.get(harness.get(role)) for role in ("Execution", "Review")]
+    if vendors[0] and vendors[0] == vendors[1]:
+        problems.append(f"AGENTS.md: the Review row uses the same vendor as Execution ({vendors[0]}); "
+                        "remove it to follow Execution or pick another vendor")
+    return problems
 
 
 def repo_checks(r, repo, diff_base=None):
@@ -521,6 +527,10 @@ def repo_checks(r, repo, diff_base=None):
         has_rule = re.search(r"^#+ Plans and Specs", agents_md, re.M)
         r.check("R-status-rule", [] if has_rule else ["AGENTS.md has no 'Plans and Specs — Status Tags' section"],
                 "AGENTS.md has the plan/spec status-tag rule")
+        models = section(live_markdown(agents_md), WORKFLOW_MODELS)
+        if models is not None:
+            r.check("R-workflow-models", workflow_models_problems(models),
+                    "Workflow models rows follow the rskills-changes-model rules", level="WARN")
 
     problems = []
     for name in POINTER_FILES:
@@ -562,8 +572,14 @@ def repo_checks(r, repo, diff_base=None):
             if len(head) < 2 or not head[0].startswith("# ") or not STATUS_LINE.match(head[1]):
                 untagged.append(f"{p.relative_to(repo)} needs a status line directly under its title")
     r.check("R-plan-status", untagged, "every plan and spec has a status line below its title", level="WARN")
-    if agents_md is not None and DIAGRAM_RULE in agents_md.splitlines():
-        check_sequence_diagrams(r, repo, diff_base)
+    rules = (agents_md or "").splitlines()
+    diagrams, design_docs = DIAGRAM_RULE in rules, DESIGN_DOC_RULE in rules
+    if diagrams or design_docs:
+        docs = changed_docs_or_fail(r, "R-sequence-diagram" if diagrams else "R-design-doc", repo, diff_base)
+        if docs is not None and diagrams:
+            check_sequence_diagrams(r, docs, repo)
+        if docs is not None and design_docs:
+            check_design_docs(r, docs, repo)
 
 
 def git_root(path):

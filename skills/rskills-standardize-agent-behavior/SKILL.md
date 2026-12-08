@@ -27,7 +27,7 @@ The base audit leaves the choice of multi-task execution workflow to the user.
 
 ### Model selection
 
-Before planning or delegating workflow work, apply any explicit per-run model choices, then the repository's `Workflow models` rows in `AGENTS.md`, then the workflow defaults for roles without an override. Use the Planning choice for the coordinator, Execution for implementation, and Review for task and final review.
+Before planning or delegating workflow work, apply any explicit per-run model choices, then the repository's `Workflow models` rows in `AGENTS.md`, then the `rskills-changes-model` defaults for roles without an override. A Review without a row follows Execution. Use the Planning choice for the coordinator, Execution for implementation, and Review for task and final review.
 
 Use `rskills-changes-model` when the user asks to set up, add, or change a harness, model, or effort for planning, execution, or review. Naming Grok or an Antigravity Gemini 4 model is that request. The selector works independently of the audit and is available for the base and Orca workflows. Find it in the active agent's skill list or use the [setup instructions](https://github.com/freeskys/rskills#quick-start).
 
@@ -70,6 +70,17 @@ sequenceDiagram
 
 The rule is opt-in and applies only after the user approves adding it to the repository instructions. It preserves the existing choice of when to write a document and the approval handoffs owned by `brainstorming` and `writing-plans`.
 
+## Opt-in minimal design doc rule
+
+Offer this optional addition the same way as the sequence diagram rule: under the `Plans and Specs` heading, after showing the text and getting approval, and skipped when the marker is already present.
+
+````markdown
+<!-- rskills:superpowers-minimal-design-docs -->
+During `brainstorming`, a small change that the conversation fully settled gets no spec and no plan: once the user approves the design in the conversation, build it directly with the usual tests, verification, and review. Any other spec contains only a status line, `## Goal` (what and why), `## Approaches` (the chosen one, plus one line for each rejected one), and `## Design`. Add other sections only when the work needs them.
+````
+
+Opted-in repos get `R-design-doc` warnings on new or modified specs that lack one of the three sections. Brainstorming still lays out the approaches and asks for approval before anything is built. With both rules, a spec that is written also needs `## Sequence diagram`.
+
 ## Install missing workflow skills
 
 Use these installation and verification steps for all six supported agents. Check the affected agent's plugin or skill list when available. A session's list only confirms availability for that agent. If you cannot inspect that list, report session discovery as unverified and offer installation if the user confirms the dependency is missing. A global audit requires `rtk` on `PATH` and a Ponytail plugin or global skill file for each Claude Code or Codex installation in scope. Repository-only audits skip these checks.
@@ -81,6 +92,7 @@ Offer to enable, repair, or install each missing prerequisite the selected workf
 | `G-claude-superpowers` or `G-codex-superpowers` | Use the agent's plugin manager. Enable the approved existing Superpowers installation if it is disabled. Install a single upstream Superpowers plugin if none is installed. If several are enabled, propose which one to keep based on the user's routing and existing provider choice. |
 | `G-rtk` | Check the active agent's shell with `rtk --version` and `rtk gain`. If RTK is missing, offer the official install and the supported integration for that agent. [RTK installation](https://www.rtk-ai.app/docs/getting-started/installation/) · [Agent integrations](https://www.rtk-ai.app/docs/getting-started/supported-agents/) |
 | `G-ponytail` | Check for the core `ponytail` skill in the affected agent. If unavailable, offer to enable an existing copy or install it through the upstream method for that agent. [Ponytail installation](https://github.com/DietrichGebert/ponytail#install) |
+| `R-workflow-models` | Replace the outdated `## Workflow models` intro with the one `rskills-changes-model` writes, keeping every row. For a Review row on the same vendor as Execution, offer to remove it so Review follows Execution, or run `rskills-changes-model` to pick another vendor. |
 | Repository skill is missing or mislinked | Restore the tracked copy from the repository or its maintainer-approved source. Keep that copy in either `.agents/skills/` or `.claude/skills/`, and link the other entry to it. A gitignored directory is only for those per-machine links. `gen-test` applies where the repository uses it. |
 
 For a new Superpowers installation, **Claude Code** uses `/plugin install superpowers@claude-plugins-official` from the official marketplace. **Codex** uses Plugins in the app or `/plugins` in the CLI. For **OpenCode, Antigravity, Pi, and Kilo Code**, check the upstream instructions for the affected agent and offer a supported installation if available. [Superpowers installation](https://github.com/obra/superpowers#installation)

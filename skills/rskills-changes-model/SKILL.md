@@ -9,31 +9,33 @@ Let the user choose the planning, execution, and review models independently. Ru
 
 ## Resolve current choices
 
-Read the repository's `AGENTS.md` and the applicable workflow instructions. Resolve each role from its saved `Workflow models` row, then the applicable workflow default. Honor explicit per-run choices. If no defaults are configured, use the existing rskills setup as the starting point:
+Read the repository's `AGENTS.md` and the applicable workflow instructions. Resolve each role from an explicit per-run choice, then its saved `Workflow models` row, then these defaults:
 
 | Role | Harness | Model | Effort |
 | --- | --- | --- | --- |
 | Planning | Codex | `gpt-6.2-sol` | `medium` |
 | Execution | Claude Code | `claude-sonnet-5-5` | `medium` |
-| Review | Codex | `gpt-6.2-sol` | `medium` |
 
-The default effort is `medium` for every role. The existing alternate pairing is Codex `gpt-6-luna` at `medium` for execution and Claude Code `claude-opus-5-5` at `medium` for review. Offer it when both choices are available. A pairing is a suggestion that the user can accept or change.
+The default effort is `medium` for every role.
+
+Review follows Execution unless it has its own saved row or per-run choice: it uses the plan tier of the first harness in this order that is in the snapshot and is a different vendor from the resolved Execution model: Codex, Claude Code, Antigravity, then Grok Build. With the defaults that is Codex `gpt-6.2-sol`; with Codex execution it is Claude Code `claude-opus-5-5`. When none qualifies, or Execution's vendor is unknown, ask the user. Per-task review, whole-branch review, and the review half of every vendor check use this resolved Review.
+
+This skill is the single source for these defaults. Workflow instructions point here instead of keeping their own model table.
 
 ## Models this skill can assign
 
-A role is not locked to a vendor. These are the models the skill names itself. Every other ID comes from that harness's live catalog, and an Orca launch must also accept it.
+Any vendor can fill any role: Planning, Execution, or Review. These are the models the skill names itself. Every other ID comes from that harness's live catalog, and an Orca launch must also accept it.
 
-| Harness | Model | Effort | Role this skill assigns it |
+| Harness | Plan tier | Execute tier | Effort |
 | --- | --- | --- | --- |
-| Codex | `gpt-6.2-sol` | `medium` | Fallback for planning and review |
-| Codex | `gpt-6-luna` | `medium` | Alternate execution |
-| Claude Code | `claude-sonnet-5-5` | `medium` | Fallback execution |
-| Claude Code | `claude-opus-5-5` | `medium` | Alternate review |
-| Antigravity | Gemini 4 Neon, Carbon, Hydrogen, or Argon | `medium` when the listed ID has that suffix | Any role. Exact ID comes from `agy models` |
-| OpenCode | Any ID from `opencode models` | `default` | Any role. OpenCode accepts no effort |
-| Pi | Any ID from `pi --list-models` | `medium` | Any role |
-| Kilo Code | Any ID from `kilo models` | `medium` | Any role |
-| Grok Build | Any ID from `grok models` | `medium` | Any role |
+| Claude Code | `claude-opus-5-5` | `claude-sonnet-5-5` | `medium` |
+| Codex | `gpt-6.2-sol` | `gpt-6-luna` | `medium` |
+| Antigravity | Gemini 4 Carbon | Gemini 4 Hydrogen | `medium` when the listed ID has that suffix |
+| Grok Build | `grok-4.7` | `grok-4.7` | `medium` |
+
+Planning and Review use the stronger plan tier; Execution uses the lighter execute tier. Grok Build has one tier, so `grok-4.7` serves every role; do not substitute a fast variant. When the active workflow escalates a fix after failed reviews to the executor vendor's plan tier, use this table. For Antigravity, take the exact Gemini 4 ID from `agy models`, including any effort suffix.
+
+OpenCode, Pi, and Kilo Code have no named tier. Any role can use an ID from `opencode models`, `pi --list-models`, or `kilo models`, at `medium`, except OpenCode, which saves `default` because it accepts no effort. For a fix escalation on one of them, ask the user which model to use.
 
 ## Discover models
 
@@ -99,19 +101,21 @@ Cancel
 ```
 
 The three Change lines can be selected together. Cancel is exclusive. Choosing Cancel leaves the files untouched. A selection runs no command, catalog read, or launch check.
-2. For only the roles selected above, ask once more from the snapshot. Each option is a finished row: harness, model, and effort. Use `medium` for every row. OpenCode stays `default` because it accepts no effort. If a model does not list `medium`, say so and use the first effort it does list. Include the alternate pairing when both of its models are in the snapshot. A selection runs no command, catalog read, or launch check. Then confirm ambiguous names against the snapshot. If the active workflow requires independent-vendor review, validate the execution and review pair once. Compare the underlying model vendors, including models reached through aggregators. Ask once, in the same way, for a different pair if both models come from the same vendor or a vendor is unknown. Check launch compatibility for the changed roles together, not after each selection. Save only when the set satisfies the active workflow and its launch paths. If a check fails, name the affected roles and offer a compatible set from the snapshot.
-3. After an explicit selection, save only the requested overrides in a `## Workflow models` section of the repository root's `AGENTS.md`. If the file does not exist, create it there. Keep other instructions intact. Respect a session-only request by keeping the choices in the current conversation. Remove a role's override when the user selects its workflow default. Leave the files untouched if the user cancels or keeps every role.
+2. For only the roles selected above, ask once more from the snapshot. Each option is a finished row: harness, model, and effort. Use `medium` for every row. OpenCode stays `default` because it accepts no effort. If a model does not list `medium`, say so and use the first effort it does list. List the plan tier first for Planning and Review and the execute tier first for Execution. When a chosen row uses the other tier, add one line saying so. When Planning and Execution share a vendor, add one line: "Planning and Execution share a vendor; a different vendor gives the plan a second perspective," and list a cross-vendor option first. Either note does not block the choice. For Review, also offer `Follow Execution`, which shows the Review it would resolve to and removes a saved Review row. A selection runs no command, catalog read, or launch check. Then confirm ambiguous names against the snapshot. If the active workflow requires independent-vendor review, validate the execution and review pair once. Compare the underlying model vendors, including models reached through aggregators. Ask once, in the same way, for a different pair if both models come from the same vendor or a vendor is unknown. Check launch compatibility for the changed roles together, not after each selection. Save only when the set satisfies the active workflow and its launch paths. If a check fails, name the affected roles and offer a compatible set from the snapshot.
+3. After an explicit selection, save only the requested overrides in a `## Workflow models` section of the repository root's `AGENTS.md`. If the file does not exist, create it there. Keep other instructions intact. Respect a session-only request by keeping the choices in the current conversation. Remove a role's override when the user selects its default, or `Follow Execution` for Review. Leave the files untouched if the user cancels or keeps every role.
 
-Use this table shape. A row's absence means it inherits the workflow default. Use `claude`, `codex`, `antigravity`, `opencode`, `pi`, `kilo`, and `grok` as the saved harness IDs. Use `agy` to launch Antigravity directly and `grok` to launch Grok Build directly. Keep the provider qualifier for OpenCode, Pi, and Kilo Code. `default` in the Effort column means the launch should omit an explicit effort override.
+When saving, replace an older intro with the one below. If a saved Review row matches what `Follow Execution` resolves to, say that it pins Review and offer to remove it in the same question.
+
+Use this table shape. A row's absence means the role uses this skill's default, and Review follows Execution. Use `claude`, `codex`, `antigravity`, `opencode`, `pi`, `kilo`, and `grok` as the saved harness IDs. Use `agy` to launch Antigravity directly and `grok` to launch Grok Build directly. Keep the provider qualifier for OpenCode, Pi, and Kilo Code. `default` in the Effort column means the launch should omit an explicit effort override.
 
 ```markdown
 ## Workflow models
 
-Use these repository model overrides for the corresponding roles. Roles without a row inherit the workflow defaults. Resolve them before starting or delegating work.
+Use these repository model overrides for the corresponding roles. Roles without a row use the `rskills-changes-model` defaults. A Review without a row follows Execution: the plan tier of a different vendor. Resolve them before starting or delegating work.
 
 | Role | Harness | Model | Effort |
 | --- | --- | --- | --- |
-| Review | codex | `gpt-6.2-sol` | `medium` |
+| Execution | codex | `gpt-6-luna` | `medium` |
 ```
 
-Read back the saved section and report the effective three roles. If the current coordinator cannot switch to the chosen planning harness or model, state what to select when starting the next planning session. Use the execution choice for implementation workers and the review choice for per-task and final review. Keep the workflow's existing dispatch, dependency, and review rules. Model selection itself does not start a plan or dispatch workers.
+Read back the saved section and report the effective three roles. When Execution changed and Review has no row, say which Review it now follows. If the current coordinator cannot switch to the chosen planning harness or model, state what to select when starting the next planning session. Use the execution choice for implementation workers and the review choice for per-task and final review. Keep the workflow's existing dispatch, dependency, and review rules. Model selection itself does not start a plan or dispatch workers.
