@@ -13,11 +13,11 @@ Read the repository's `AGENTS.md` and the applicable workflow instructions. Reso
 
 | Role | Harness | Model | Effort |
 | --- | --- | --- | --- |
-| Planning | Codex | `gpt-6.2-sol` | `high` |
+| Planning | Codex | `gpt-6.2-sol` | `medium` |
 | Execution | Claude Code | `claude-sonnet-5-5` | `medium` |
-| Review | Codex | `gpt-6.2-sol` | `high` |
+| Review | Codex | `gpt-6.2-sol` | `medium` |
 
-The existing alternate pairing is Codex `gpt-6-luna` at `medium` for execution and Claude Code `claude-opus-5-5` at `high` for review. Offer it when both choices are available. A pairing is a suggestion that the user can accept or change.
+The default effort is `medium` for every role. The existing alternate pairing is Codex `gpt-6-luna` at `medium` for execution and Claude Code `claude-opus-5-5` at `medium` for review. Offer it when both choices are available. A pairing is a suggestion that the user can accept or change.
 
 ## Models this skill can assign
 
@@ -25,15 +25,15 @@ A role is not locked to a vendor. These are the models the skill names itself. E
 
 | Harness | Model | Effort | Role this skill assigns it |
 | --- | --- | --- | --- |
-| Codex | `gpt-6.2-sol` | `high` | Fallback for planning and review |
+| Codex | `gpt-6.2-sol` | `medium` | Fallback for planning and review |
 | Codex | `gpt-6-luna` | `medium` | Alternate execution |
 | Claude Code | `claude-sonnet-5-5` | `medium` | Fallback execution |
-| Claude Code | `claude-opus-5-5` | `high` | Alternate review |
-| Antigravity | Gemini 4 Neon, Carbon, Hydrogen, or Argon | Keep the effort suffix on the listed ID | Any role. Exact ID comes from `agy models` |
-| OpenCode | Any ID from `opencode models` | `default` | Any role |
-| Pi | Any ID from `pi --list-models` | Harness default unless the user sets one | Any role |
-| Kilo Code | Any ID from `kilo models` | Harness default unless the user sets one | Any role |
-| Grok Build | Any ID from `grok models` | `default` omits `--effort` | Any role |
+| Claude Code | `claude-opus-5-5` | `medium` | Alternate review |
+| Antigravity | Gemini 4 Neon, Carbon, Hydrogen, or Argon | `medium` when the listed ID has that suffix | Any role. Exact ID comes from `agy models` |
+| OpenCode | Any ID from `opencode models` | `default` | Any role. OpenCode accepts no effort |
+| Pi | Any ID from `pi --list-models` | `medium` | Any role |
+| Kilo Code | Any ID from `kilo models` | `medium` | Any role |
+| Grok Build | Any ID from `grok models` | `medium` | Any role |
 
 ## Discover models
 
@@ -92,14 +92,14 @@ Distinguish missing harnesses, failed discovery, and successful listings. Mark s
 1. Run the catalog script above when this session has no snapshot yet. Resolve the current harness, model, and effort for Planning, Execution, and Review before opening the chooser. Ask in one question-tool call, or one numbered message when that tool is unavailable. The options are exactly these four, with the resolved values in place of the example:
 
 ```text
-Change Planning (existing: codex / `gpt-6.2-sol` / high)
+Change Planning (existing: codex / `gpt-6.2-sol` / medium)
 Change Execution (existing: claude / `claude-sonnet-5-5` / medium)
-Change Review (existing: codex / `gpt-6.2-sol` / high)
+Change Review (existing: codex / `gpt-6.2-sol` / medium)
 Cancel
 ```
 
 The three Change lines can be selected together. Cancel is exclusive. Choosing Cancel leaves the files untouched. A selection runs no command, catalog read, or launch check.
-2. For only the roles selected above, ask once more from the snapshot. Each option is a finished row: harness, model, and effort. Use the model's listed default effort, or the harness default when it lists none. Include the alternate pairing when both of its models are in the snapshot. A selection runs no command, catalog read, or launch check. Then confirm ambiguous names against the snapshot. If the active workflow requires independent-vendor review, validate the execution and review pair once. Compare the underlying model vendors, including models reached through aggregators. Ask once, in the same way, for a different pair if both models come from the same vendor or a vendor is unknown. Check launch compatibility for the changed roles together, not after each selection. Save only when the set satisfies the active workflow and its launch paths. If a check fails, name the affected roles and offer a compatible set from the snapshot.
+2. For only the roles selected above, ask once more from the snapshot. Each option is a finished row: harness, model, and effort. Use `medium` for every row. OpenCode stays `default` because it accepts no effort. If a model does not list `medium`, say so and use the first effort it does list. Include the alternate pairing when both of its models are in the snapshot. A selection runs no command, catalog read, or launch check. Then confirm ambiguous names against the snapshot. If the active workflow requires independent-vendor review, validate the execution and review pair once. Compare the underlying model vendors, including models reached through aggregators. Ask once, in the same way, for a different pair if both models come from the same vendor or a vendor is unknown. Check launch compatibility for the changed roles together, not after each selection. Save only when the set satisfies the active workflow and its launch paths. If a check fails, name the affected roles and offer a compatible set from the snapshot.
 3. After an explicit selection, save only the requested overrides in a `## Workflow models` section of the repository root's `AGENTS.md`. If the file does not exist, create it there. Keep other instructions intact. Respect a session-only request by keeping the choices in the current conversation. Remove a role's override when the user selects its workflow default. Leave the files untouched if the user cancels or keeps every role.
 
 Use this table shape. A row's absence means it inherits the workflow default. Use `claude`, `codex`, `antigravity`, `opencode`, `pi`, `kilo`, and `grok` as the saved harness IDs. Use `agy` to launch Antigravity directly and `grok` to launch Grok Build directly. Keep the provider qualifier for OpenCode, Pi, and Kilo Code. `default` in the Effort column means the launch should omit an explicit effort override.
@@ -111,7 +111,7 @@ Use these repository model overrides for the corresponding roles. Roles without 
 
 | Role | Harness | Model | Effort |
 | --- | --- | --- | --- |
-| Review | codex | `gpt-6.2-sol` | `high` |
+| Review | codex | `gpt-6.2-sol` | `medium` |
 ```
 
 Read back the saved section and report the effective three roles. If the current coordinator cannot switch to the chosen planning harness or model, state what to select when starting the next planning session. Use the execution choice for implementation workers and the review choice for per-task and final review. Keep the workflow's existing dispatch, dependency, and review rules. Model selection itself does not start a plan or dispatch workers.

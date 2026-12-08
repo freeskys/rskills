@@ -44,7 +44,12 @@ class ChangesModelSkillTest(unittest.TestCase):
         self.assertIn("a succeeded review Task is not one", ORCA)
         self.assertIn("--base-branch", ORCA)
         self.assertIn("`ORCA skills get orca-cli` and `ORCA skills get orchestration`", SKILL)
-        self.assertIn("| OpenCode | Any ID from `opencode models` | `default` | Any role |", SKILL)
+        self.assertIn("| OpenCode | Any ID from `opencode models` | `default` | Any role. OpenCode accepts no effort |", SKILL)
+        self.assertIn("| Planning | Codex | `gpt-6.2-sol` | `medium` |", SKILL)
+        self.assertIn("| Execution | Claude Code | `claude-sonnet-5-5` | `medium` |", SKILL)
+        self.assertIn("| Review | Codex | `gpt-6.2-sol` | `medium` |", SKILL)
+        self.assertIn("The default effort is `medium`", SKILL)
+        self.assertIn("all at `medium`", README)
 
     def test_catalog_loads_once_and_caches_the_next_run(self):
         self.assertIn("scripts/catalog.py", SKILL)
