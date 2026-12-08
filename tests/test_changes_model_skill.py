@@ -30,6 +30,14 @@ class ChangesModelSkillTest(unittest.TestCase):
         self.assertIn("/rskills-changes-model", section)
         self.assertNotIn("## Choose models for each role", README)
 
+    def test_setup_prompt_can_preselect_models(self):
+        quick_start = README.split("## Quick start", 1)[1].split("## ", 1)[0]
+        self.assertIn("Models: Planning claude/claude-opus-5-5/medium", quick_start)
+        self.assertIn("If a Models line is present", quick_start)
+        self.assertIn("rskills-changes-model", quick_start)
+        self.assertIn("already names a role's harness and model", SKILL)
+        self.assertIn("skip steps 1 and 2 for that role", SKILL)
+
     def test_audit_skill_routes_setup_requests_to_the_selector(self):
         self.assertIn("set up, add, or change", BASE)
         self.assertIn("rskills-changes-model", BASE)

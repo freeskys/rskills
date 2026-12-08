@@ -97,6 +97,8 @@ Distinguish missing harnesses, failed discovery, and successful listings. Mark s
 
 ## Present and save choices
 
+When the request already names a role's harness and model, such as the `Models:` line of the rskills setup prompt, skip steps 1 and 2 for that role and treat it as the selection; an unnamed effort means `medium`, and `follow-execution` means `Follow Execution`. Resolve each name against the snapshot, then run the step 2 checks. Ask only about a role whose harness or model is not listed or whose set fails a check.
+
 1. Run the catalog script above when this session has no snapshot yet. Resolve the current harness, model, and effort for Planning, Execution, and Review before opening the chooser. Ask in one question-tool call, or one numbered message when that tool is unavailable. The options are exactly these four, with the resolved values in place of the example:
 
 ```text

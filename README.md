@@ -8,6 +8,7 @@ Paste this into Claude Code, Codex, OpenCode, Antigravity, Pi, Kilo Code, or Gro
 
 ```text
 Set up rskills in this agent. Workflow: base.
+Models: Planning claude/claude-opus-5-5/medium, Execution codex/gpt-6-luna, Review follow-execution.
 
 I authorize you to install and enable the missing skills below at user scope
 for the current agent in base mode, or the selected Orca agents in orca mode.
@@ -26,7 +27,13 @@ Reuse existing installations. Ask before changing repository instructions.
    In orca mode, run the Orca preflight and report installed skills, the static
    audit, and live runtime readiness separately. Report anything you cannot verify,
    including a permission dialog or a required restart.
+6. If a Models line is present, run rskills-changes-model with those roles: skip
+   its questions, check each against its catalog (and the launch check in orca mode),
+   and save them to this repository's AGENTS.md. The line approves that edit. Report
+   each role saved or rejected.
 ```
+
+The `Models:` line is optional; delete it to keep every default. Each role is `harness/model/effort`, effort `medium` when left out. Leave a role out to keep its default; `Review follow-execution` keeps Review on a different vendor from Execution.
 
 This checks user-level setup. Audit a repository separately. Some agents need a plugin confirmation or a new session before the skills appear. [RTK installation](https://www.rtk-ai.app/docs/getting-started/installation/)
 
