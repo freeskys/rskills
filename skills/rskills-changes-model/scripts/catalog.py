@@ -1,0 +1,426 @@
+#!/usr/bin/env python3
+"""List every workflow harness and its models, reusing a local cache.
+
+Usage: python3 catalog.py [--cache PATH] [--refresh] [--ttl SECONDS]
+Prints one JSON snapshot. A later run skips catalog commands whose executable
+path and mtime are unchanged and whose cached entry is younger than the TTL.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import subprocess
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from pathlib import Path
+
+TIMEOUT_SECONDS = 20
+DEFAULT_TTL_SECONDS = 24 * 60 * 60
+SKIP_LINE_PREFIXES = ("available", "default model", "you are", "usage", "models:")
+
+
+@dataclass(frozen=True)
+class HarnessSpec:
+    id: str
+    executable: str
+    args: tuple[str, ...]
+    kind: str
+
+
+HARNESSES = (
+    HarnessSpec("claude", "claude", (), "claude"),
+    HarnessSpec("codex", "codex", ("debug", "models"), "codex"),
+    HarnessSpec("antigravity", "agy", ("models",), "lines"),
+    HarnessSpec("opencode", "opencode", ("models",), "lines"),
+    HarnessSpec("pi", "pi", ("--list-models",), "lines"),
+    HarnessSpec("kilo", "kilo", ("models",), "lines"),
+    HarnessSpec("grok", "grok", ("models",), "bullet"),
+)
+
+
+def default_cache_path() -> Path:
+    return Path.home() / ".cache" / "rskills" / "harness-catalog.json"
+
+
+def model_option(
+    model_id: str,
+    efforts: list[str] | None = None,
+    default_effort: str | None = None,
+    is_default: bool = False,
+) -> dict:
+    return {
+        "id": model_id,
+        "efforts": list(efforts or []),
+        "default_effort": default_effort,
+        "default": is_default,
+    }
+
+
+def parse_bullets(text: str) -> list[dict]:
+    options = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped.startswith(("*", "-")):
+            continue
+        body = stripped.lstrip("*- ").strip()
+        is_default = body.endswith("(default)")
+        model_id = body.removesuffix("(default)").strip()
+        if model_id:
+            options.append(model_option(model_id, is_default=is_default))
+    return options
+
+
+def parse_lines(text: str) -> list[dict]:
+    options = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.lower().startswith(SKIP_LINE_PREFIXES):
+            continue
+        options.append(model_option(stripped))
+    return options
+
+
+def parse_codex(text: str) -> list[dict]:
+    payload = json.loads(text)
+    options = []
+    for item in payload.get("models", []):
+        model_id = item.get("slug") or item.get("id")
+        if not model_id:
+            continue
+        efforts = [
+            level["effort"]
+            for level in item.get("supported_reasoning_levels", [])
+            if level.get("effort")
+        ]
+        options.append(model_option(model_id, efforts, item.get("default_reasoning_level")))
+    return options
+
+
+def parse_claude(path: Path) -> list[dict]:
+    payload = json.loads(path.read_text())
+    raw_models = payload.get("catalog", {}).get("config", {}).get("models", [])
+    options = []
+    for item in raw_models:
+        model_id = item.get("id")
+        if not model_id:
+            continue
+        thinking = item.get("thinking") or {}
+        efforts = [option["id"] for option in thinking.get("effort_options", []) if option.get("id")]
+        options.append(model_option(model_id, efforts))
+    return options
+
+
+def parse_orca_agents(text: str) -> list[str]:
+    payload = json.loads(text)
+    result = payload.get("result", payload)
+    return [agent["id"] for agent in result.get("agents", []) if agent.get("id")]
+
+
+def interpret_orca_models(text: str) -> dict:
+    payload = json.loads(text)
+    if payload.get("ok") is False:
+        error = payload.get("error") or {}
+        if error.get("code") == "capability_unsupported":
+            return {"models": [], "error": None, "note": error.get("message")}
+        return {"models": [], "error": error.get("message") or "catalog failed"}
+    result = payload.get("result", payload)
+    options = []
+    for item in result.get("models") or []:
+        model_id = item.get("id")
+        if not model_id:
+            continue
+        efforts = [effort["value"] for effort in item.get("efforts") or [] if effort.get("value")]
+        options.append(model_option(model_id, efforts, item.get("defaultEffort")))
+    return {"models": options, "error": None}
+
+
+def fingerprint(path: Path) -> str:
+    return f"{path}|{path.stat().st_mtime_ns}"
+
+
+def claude_catalog_file() -> Path | None:
+    directory = Path.home() / ".claude" / "cache" / "model-catalog"
+    if not directory.is_dir():
+        return None
+    candidates = [
+        path for path in directory.glob("*.json")
+        if "headless-failed" not in path.name and not path.name.endswith(".badges.json")
+    ]
+    if not candidates:
+        return None
+    return max(candidates, key=lambda path: path.stat().st_mtime_ns)
+
+
+def harness_fingerprint(spec: HarnessSpec, executable: str) -> str:
+    parts = [fingerprint(Path(executable))]
+    if spec.kind == "claude":
+        catalog = claude_catalog_file()
+        if catalog is not None:
+            parts.append(fingerprint(catalog))
+    return "|".join(parts)
+
+
+def read_cache(path: Path) -> dict:
+    if not path.is_file():
+        return {"version": 1, "entries": {}}
+    try:
+        data = json.loads(path.read_text())
+    except json.JSONDecodeError:
+        return {"version": 1, "entries": {}}
+    if not isinstance(data, dict) or not isinstance(data.get("entries"), dict):
+        return {"version": 1, "entries": {}}
+    return {"version": 1, "entries": dict(data["entries"])}
+
+
+def write_cache(path: Path, entries: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(json.dumps({"version": 1, "entries": entries}, indent=2) + "\n")
+    temporary.replace(path)
+
+
+def fresh(entry: dict | None, current: str, now: float, ttl: int, refresh: bool) -> bool:
+    if refresh or not entry or entry.get("error") or entry.get("fingerprint") != current:
+        return False
+    return now - float(entry.get("fetched_at", 0)) < ttl
+
+
+def command_error(completed: subprocess.CompletedProcess[str]) -> str | None:
+    if completed.returncode == 0:
+        return None
+    detail = (completed.stderr or completed.stdout).strip().splitlines()
+    return detail[0] if detail else f"exit {completed.returncode}"
+
+
+def run_command(argv: list[str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(argv, capture_output=True, text=True, timeout=TIMEOUT_SECONDS, check=False)
+
+
+def query_text_catalog(executable: str, args: tuple[str, ...], kind: str) -> dict:
+    try:
+        completed = run_command([executable, *args])
+    except subprocess.TimeoutExpired:
+        return {"models": [], "error": "timed out"}
+    error = command_error(completed)
+    if error:
+        return {"models": [], "error": error}
+    try:
+        if kind == "bullet":
+            models = parse_bullets(completed.stdout)
+        elif kind == "codex":
+            models = parse_codex(completed.stdout)
+        else:
+            models = parse_lines(completed.stdout)
+    except json.JSONDecodeError as error:
+        return {"models": [], "error": f"unreadable catalog: {error}"}
+    return {"models": models, "error": None}
+
+
+def query_claude() -> dict:
+    catalog = claude_catalog_file()
+    if catalog is None:
+        return {"models": [], "error": "no local model catalog"}
+    try:
+        return {"models": parse_claude(catalog), "error": None}
+    except (OSError, json.JSONDecodeError, ValueError) as error:
+        return {"models": [], "error": f"unreadable catalog: {error}"}
+
+
+def query_harness(spec: HarnessSpec, executable: str) -> dict:
+    if spec.kind == "claude":
+        return query_claude()
+    return query_text_catalog(executable, spec.args, spec.kind)
+
+
+def stored_entry(current: str, now: float, executable: str, queried: dict, extra: dict) -> dict | None:
+    if queried.get("error"):
+        return None
+    return {
+        "fingerprint": current,
+        "fetched_at": now,
+        "installed": True,
+        "executable": executable,
+        "error": None,
+        **extra,
+    }
+
+
+def public_harness(spec_id: str, executable: str | None, models: list[dict], error: str | None, cached: bool) -> dict:
+    return {
+        "id": spec_id,
+        "installed": executable is not None,
+        "executable": executable,
+        "models": models,
+        "error": error,
+        "cached": cached,
+    }
+
+
+def absent_harness(spec_id: str) -> dict:
+    return public_harness(spec_id, None, [], None, False)
+
+
+def query_orca_agent(executable: str, agent_id: str) -> dict:
+    try:
+        completed = run_command([executable, "agent", "models", "--agent", agent_id, "--json"])
+    except subprocess.TimeoutExpired:
+        return {"id": agent_id, "models": [], "error": "timed out"}
+    try:
+        interpreted = interpret_orca_models(completed.stdout)
+    except json.JSONDecodeError:
+        return {"id": agent_id, "models": [], "error": command_error(completed) or "unreadable catalog"}
+    return {"id": agent_id, **interpreted}
+
+
+def query_orca_installed(executable: str) -> dict:
+    try:
+        completed = run_command([executable, "agent", "installed", "--json"])
+    except subprocess.TimeoutExpired:
+        return {"agent_ids": [], "error": "timed out"}
+    error = command_error(completed)
+    if error:
+        return {"agent_ids": [], "error": error}
+    try:
+        return {"agent_ids": parse_orca_agents(completed.stdout), "error": None}
+    except json.JSONDecodeError as error:
+        return {"agent_ids": [], "error": f"unreadable catalog: {error}"}
+
+
+def public_orca(executable: str | None, agents: list[dict], error: str | None, cached: bool) -> dict:
+    visible = []
+    for agent in agents:
+        row = {"id": agent["id"], "models": agent.get("models", []), "error": agent.get("error")}
+        if agent.get("note"):
+            row["note"] = agent["note"]
+        visible.append(row)
+    return {
+        "installed": executable is not None,
+        "executable": executable,
+        "agents": visible,
+        "error": error,
+        "cached": cached,
+    }
+
+
+def reusable_agents(saved: dict | None, current: str, moment: float, ttl: int, refresh: bool) -> dict[str, dict]:
+    if refresh or not saved or saved.get("fingerprint") != current:
+        return {}
+    reusable = {}
+    for agent in saved.get("agents", []):
+        if agent.get("error"):
+            continue
+        if moment - float(agent.get("fetched_at", saved.get("fetched_at", 0))) >= ttl:
+            continue
+        reusable[agent["id"]] = agent
+    return reusable
+
+
+def resolve_orca(executable: str | None, saved: dict | None, moment: float, ttl: int, refresh: bool) -> tuple[dict, dict | None]:
+    if executable is None:
+        return public_orca(None, [], None, False), None
+    current = fingerprint(Path(executable))
+    installed_is_fresh = fresh(saved, current, moment, ttl, refresh)
+    if installed_is_fresh and saved is not None:
+        agent_ids = list(saved.get("agent_ids") or [agent["id"] for agent in saved.get("agents", [])])
+    else:
+        installed = query_orca_installed(executable)
+        agent_ids = installed["agent_ids"]
+        if installed["error"]:
+            return public_orca(executable, [], installed["error"], False), None
+    cached_agents = reusable_agents(saved, current, moment, ttl, refresh)
+    pending = [agent_id for agent_id in agent_ids if agent_id not in cached_agents]
+    queried = query_pending_agents(executable, pending)
+    agents = [
+        cached_agents[agent_id] if agent_id in cached_agents else {**queried[agent_id], "fetched_at": moment}
+        for agent_id in agent_ids
+    ]
+    stored = {
+        "fingerprint": current,
+        "fetched_at": saved.get("fetched_at", moment) if installed_is_fresh and saved else moment,
+        "installed": True,
+        "executable": executable,
+        "agent_ids": agent_ids,
+        "agents": [agent for agent in agents if not agent.get("error")],
+        "error": None,
+    }
+    return public_orca(executable, agents, None, not pending and installed_is_fresh), stored
+
+
+def query_pending_agents(executable: str, agent_ids: list[str]) -> dict[str, dict]:
+    if not agent_ids:
+        return {}
+    with ThreadPoolExecutor(max_workers=len(agent_ids)) as pool:
+        results = pool.map(lambda agent_id: query_orca_agent(executable, agent_id), agent_ids)
+    return dict(zip(agent_ids, results))
+
+
+def build_snapshot(cache_path: Path, refresh: bool, ttl: int, now: float | None = None) -> dict:
+    moment = time.time() if now is None else now
+    saved = read_cache(cache_path)
+    entries = dict(saved["entries"])
+    pending: list[tuple[HarnessSpec, str, str]] = []
+    rows: dict[str, dict] = {}
+
+    for spec in HARNESSES:
+        executable = shutil.which(spec.executable)
+        if executable is None:
+            rows[spec.id] = absent_harness(spec.id)
+            continue
+        current = harness_fingerprint(spec, executable)
+        entry = entries.get(spec.id)
+        if fresh(entry, current, moment, ttl, refresh):
+            rows[spec.id] = public_harness(spec.id, executable, entry["models"], None, True)
+            continue
+        pending.append((spec, executable, current))
+
+    with ThreadPoolExecutor(max_workers=max(1, len(pending))) as pool:
+        harness_results = {
+            spec.id: pool.submit(query_harness, spec, executable)
+            for spec, executable, _current in pending
+        }
+    for spec, executable, current in pending:
+        queried = harness_results[spec.id].result()
+        rows[spec.id] = public_harness(spec.id, executable, queried["models"], queried["error"], False)
+        stored = stored_entry(current, moment, executable, queried, {"models": queried["models"]})
+        entries = without_or_with(entries, spec.id, stored)
+
+    orca, stored_orca = resolve_orca(shutil.which("orca"), entries.get("orca"), moment, ttl, refresh)
+    entries = without_or_with(entries, "orca", stored_orca)
+    write_cache(cache_path, entries)
+    return {
+        "harnesses": [rows[spec.id] for spec in HARNESSES],
+        "orca": orca,
+    }
+
+
+def without_or_with(entries: dict, key: str, stored: dict | None) -> dict:
+    updated = dict(entries)
+    if stored is None:
+        updated.pop(key, None)
+    else:
+        updated[key] = stored
+    return updated
+
+
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="List harnesses and models, using a local cache.")
+    parser.add_argument("--cache", type=Path, default=default_cache_path())
+    parser.add_argument("--refresh", action="store_true")
+    parser.add_argument("--ttl", type=int, default=DEFAULT_TTL_SECONDS)
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(sys.argv[1:] if argv is None else argv)
+    snapshot = build_snapshot(args.cache, args.refresh, args.ttl)
+    json.dump(snapshot, sys.stdout, indent=2)
+    sys.stdout.write("\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

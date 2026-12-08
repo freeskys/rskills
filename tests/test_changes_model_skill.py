@@ -46,6 +46,23 @@ class ChangesModelSkillTest(unittest.TestCase):
         self.assertIn("`ORCA skills get orca-cli` and `ORCA skills get orchestration`", SKILL)
         self.assertIn("| OpenCode | Any ID from `opencode models` | `default` | Any role |", SKILL)
 
+    def test_catalog_loads_once_and_caches_the_next_run(self):
+        self.assertIn("scripts/catalog.py", SKILL)
+        self.assertIn("~/.cache/rskills/harness-catalog.json", SKILL)
+        self.assertIn("Do not query a catalog again while the user is choosing", SKILL)
+        self.assertIn("--refresh", SKILL)
+        self.assertIn("in parallel", SKILL)
+        self.assertIn("one question-tool call", SKILL)
+        self.assertIn("Change Planning (existing:", SKILL)
+        self.assertIn("Change Execution (existing:", SKILL)
+        self.assertIn("Change Review (existing:", SKILL)
+        self.assertIn("Cancel", SKILL)
+        self.assertIn("A selection runs no command", SKILL)
+        self.assertIn("Ask once which fixes to apply", BASE)
+        self.assertIn("A selection runs no install", BASE)
+        self.assertIn("Do not re-check a role while the user is still choosing", ORCA)
+        self.assertIn("one question for the whole set", ORCA)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -37,7 +37,19 @@ A role is not locked to a vendor. These are the models the skill names itself. E
 
 ## Discover models
 
-Check each executable with `command -v` or the host shell's equivalent. Query the available harnesses using the account, provider settings, and project directory for the eventual launch.
+Before asking which role, harness, or model to use, load every option once:
+
+```bash
+python3 "<directory-of-this-skill>/scripts/catalog.py"
+```
+
+The script checks each harness executable and queries the installed catalogs in parallel. It prints one JSON snapshot. Read every later choice from that snapshot. Do not query a catalog again while the user is choosing. Picking a harness, model, or effort is a lookup in the snapshot.
+
+The script caches successful listings at `~/.cache/rskills/harness-catalog.json`. The next run reuses each entry for 24 hours when that executable's path and mtime are unchanged, so detecting the available harnesses and models is a read. A harness that appeared, disappeared, or whose executable changed is the only one queried. Pass `--refresh` when the user asks to reload the catalogs or names a model the snapshot does not list.
+
+Claude models come from Claude Code's local model catalog. The script does not start Claude. If that catalog file is missing, the snapshot marks Claude installed and leaves the model list empty; use the interactive `/model` picker for Claude only. An Orca agent with a note that it does not support `--model` has no list to choose from; save no model override for it.
+
+The script runs the catalog commands below from the account, provider settings, and project directory for the eventual launch. Do not run those commands yourself while a snapshot is in hand.
 
 | Harness | Executable | Catalog |
 | --- | --- | --- |
@@ -77,8 +89,17 @@ Distinguish missing harnesses, failed discovery, and successful listings. Mark s
 
 ## Present and save choices
 
-1. Show the current harness, model, effort, and availability for all three roles. Ask the user which roles to change, using the host's question tool when available or a numbered chat menu. Include a keep-current choice. For a long catalog, ask for the harness first, then show model choices with their exact IDs. Offer explicit effort values when the harness exposes them and use its default otherwise.
-2. Confirm ambiguous names against the catalog before saving. If the active workflow requires independent-vendor review, validate the resulting execution and review pair. Compare the underlying model vendors, including models reached through aggregators. Ask the user to choose a different pair if both models come from the same vendor or to clarify an unknown vendor. Check launch compatibility for each changed role. Save the selections only after they satisfy the active workflow and its launch paths. If a choice fails either check, identify the affected role and offer a compatible choice.
+1. Run the catalog script above when this session has no snapshot yet. Resolve the current harness, model, and effort for Planning, Execution, and Review before opening the chooser. Ask in one question-tool call, or one numbered message when that tool is unavailable. The options are exactly these four, with the resolved values in place of the example:
+
+```text
+Change Planning (existing: codex / `gpt-6.2-sol` / high)
+Change Execution (existing: claude / `claude-sonnet-5-5` / medium)
+Change Review (existing: codex / `gpt-6.2-sol` / high)
+Cancel
+```
+
+The three Change lines can be selected together. Cancel is exclusive. Choosing Cancel leaves the files untouched. A selection runs no command, catalog read, or launch check.
+2. For only the roles selected above, ask once more from the snapshot. Each option is a finished row: harness, model, and effort. Use the model's listed default effort, or the harness default when it lists none. Include the alternate pairing when both of its models are in the snapshot. A selection runs no command, catalog read, or launch check. Then confirm ambiguous names against the snapshot. If the active workflow requires independent-vendor review, validate the execution and review pair once. Compare the underlying model vendors, including models reached through aggregators. Ask once, in the same way, for a different pair if both models come from the same vendor or a vendor is unknown. Check launch compatibility for the changed roles together, not after each selection. Save only when the set satisfies the active workflow and its launch paths. If a check fails, name the affected roles and offer a compatible set from the snapshot.
 3. After an explicit selection, save only the requested overrides in a `## Workflow models` section of the repository root's `AGENTS.md`. If the file does not exist, create it there. Keep other instructions intact. Respect a session-only request by keeping the choices in the current conversation. Remove a role's override when the user selects its workflow default. Leave the files untouched if the user cancels or keeps every role.
 
 Use this table shape. A row's absence means it inherits the workflow default. Use `claude`, `codex`, `antigravity`, `opencode`, `pi`, `kilo`, and `grok` as the saved harness IDs. Use `agy` to launch Antigravity directly and `grok` to launch Grok Build directly. Keep the provider qualifier for OpenCode, Pi, and Kilo Code. `default` in the Effort column means the launch should omit an explicit effort override.

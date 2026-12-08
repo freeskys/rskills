@@ -19,7 +19,7 @@ Run this command once for both sets of checks. The Orca workflow guidance applie
 
 ## Apply model choices in Orca
 
-The static audit validates each selected Claude Code or Codex tier table and compares the two when both are valid and in scope. It does not check that any model can launch. The coordinator applies repository model overrides from `## Workflow models` in `AGENTS.md` when resolving the three roles. To set up, add, or change an override, invoke `rskills-changes-model` in the target repository.
+The static audit validates each selected Claude Code or Codex tier table and compares the two when both are valid and in scope. It does not check that any model can launch. The coordinator applies repository model overrides from `## Workflow models` in `AGENTS.md` when resolving the three roles. To set up, add, or change an override, invoke `rskills-changes-model` in the target repository. That skill asks for the whole set in one call. Do not re-check a role while the user is still choosing.
 
 Use the resolved Planning model for the interactive coordinator. For implementation and review, pass each role's harness and model to the Orca worker launch, including the selected effort when explicit. If the launch path cannot apply a saved model or effort, stop and ask the user. Never drop or substitute it on your own. When the user approves launching with no override, start a fresh dispatch that omits both `--model` and `--effort`. `--retry-of` can inherit the prior model and effort. Apply the Review choice to both per-task and whole-branch review, following any independent-vendor rule in the active workflow.
 
@@ -62,6 +62,6 @@ When a task depends on reviewed changes, create its gate with `gate-create` befo
 
 ## Resolve missing Orca skills
 
-For `G-orca-skills`, repair a missing or broken link if a trusted local copy is already available. Otherwise, propose installing each missing skill from the Orca registry for the affected agent. Follow the base skill's approval instructions before applying either fix.
+For `G-orca-skills`, repair a missing or broken link if a trusted local copy is already available. Otherwise, propose installing the missing skills from the Orca registry for the affected agent. Preview every missing skill before asking, then follow the base skill's approval instructions: one question for the whole set, and no install between selections.
 
 Preview the installation with the resolved executable's `skills install --skill <missing-name> --agent <claude-code-or-codex> --dry-run` command. Substitute the reported skill and agent. Add `--skill` again when both skills are missing for that agent. If the CLI is unavailable, use Orca's Skills page or the registry fallback. [Orca skills registry](https://orca.dev/docs/cli/skills)
