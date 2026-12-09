@@ -83,7 +83,7 @@ class ChangesModelSkillTest(unittest.TestCase):
         self.assertIn("| Harness | Plan tier | Execute tier | Effort |", SKILL)
         for row in ("| Claude Code | `claude-opus-5-5` | `claude-sonnet-5-5` | `medium` |",
                     "| Codex | `gpt-6.2-sol` | `gpt-6-luna` | `medium` |",
-                    "| Antigravity | Gemini 4 Carbon | Gemini 4 Hydrogen | `medium` when the listed ID has that suffix |",
+                    "| Antigravity | `gemini-4-carbon-medium` | `gemini-4-hydrogen-medium` | `medium` when the listed ID has that suffix |",
                     "| Grok Build | `grok-4.7` | `grok-4.7` | `medium` |"):
             self.assertIn(row, SKILL)
         self.assertIn("Any vendor can fill any role", SKILL)

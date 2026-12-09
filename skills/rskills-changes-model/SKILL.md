@@ -36,7 +36,7 @@ Any vendor can fill any role: Planning, Execution, or Review. These are the mode
 | --- | --- | --- | --- |
 | Claude Code | `claude-opus-5-5` | `claude-sonnet-5-5` | `medium` |
 | Codex | `gpt-6.2-sol` | `gpt-6-luna` | `medium` |
-| Antigravity | Gemini 4 Carbon | Gemini 4 Hydrogen | `medium` when the listed ID has that suffix |
+| Antigravity | `gemini-4-carbon-medium` | `gemini-4-hydrogen-medium` | `medium` when the listed ID has that suffix |
 | Grok Build | `grok-4.7` | `grok-4.7` | `medium` |
 
 Planning and Review use the stronger plan tier; Execution uses the lighter execute tier. Grok Build has one tier, so `grok-4.7` serves every role; do not substitute a fast variant. When the active workflow escalates a fix after failed reviews to the executor vendor's plan tier, use this table. For Antigravity, take the exact Gemini 4 ID from `agy models`, including any effort suffix.
