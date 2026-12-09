@@ -57,6 +57,7 @@ SUPERPOWERS_DOC_DIRS = tuple(Path("docs/superpowers") / name for name in ("plans
 DIAGRAM_RULE = "<!-- rskills:superpowers-sequence-diagrams -->"
 DESIGN_DOC_RULE = "<!-- rskills:superpowers-minimal-design-docs -->"
 DESIGN_DOC_SECTIONS = ("Goal", "Approaches", "Design")
+RETRO_RULE = "<!-- rskills:superpowers-retrospectives -->"
 WORKFLOW_MODELS = "## Workflow models"
 REVIEW_FOLLOWS = "A Review without a row follows Execution"
 # Harnesses whose models all come from one vendor; OpenCode, Pi, and Kilo Code route to many.
@@ -505,6 +506,19 @@ def check_design_docs(r, docs, repo):
     r.check("R-design-doc", problems, "changed Superpowers specs have Goal, Approaches, and Design sections", level="WARN")
 
 
+def check_retrospectives(r, docs, repo):
+    problems = []
+    for path in docs:
+        if path.parent.name != "plans":
+            continue
+        text = read(repo / path) or ""
+        head = [line for line in text.splitlines() if line.strip()][:2]
+        status = STATUS_LINE.match(head[1]) if len(head) == 2 else None
+        if status and status[1] == "IMPLEMENTED" and not re.search(r"^## Retrospective[ \t]*$", live_markdown(text), re.M):
+            problems.append(f"{path} is IMPLEMENTED but has no '## Retrospective' section")
+    r.check("R-retrospective", problems, "changed IMPLEMENTED plans have a Retrospective section", level="WARN")
+
+
 def workflow_models_problems(text):
     problems = [] if REVIEW_FOLLOWS in text else [
         f"AGENTS.md: update the '{WORKFLOW_MODELS}' intro; a Review without a row follows Execution"]
@@ -573,13 +587,16 @@ def repo_checks(r, repo, diff_base=None):
                 untagged.append(f"{p.relative_to(repo)} needs a status line directly under its title")
     r.check("R-plan-status", untagged, "every plan and spec has a status line below its title", level="WARN")
     rules = (agents_md or "").splitlines()
-    diagrams, design_docs = DIAGRAM_RULE in rules, DESIGN_DOC_RULE in rules
-    if diagrams or design_docs:
-        docs = changed_docs_or_fail(r, "R-sequence-diagram" if diagrams else "R-design-doc", repo, diff_base)
+    diagrams, design_docs, retros = DIAGRAM_RULE in rules, DESIGN_DOC_RULE in rules, RETRO_RULE in rules
+    if diagrams or design_docs or retros:
+        first = "R-sequence-diagram" if diagrams else "R-design-doc" if design_docs else "R-retrospective"
+        docs = changed_docs_or_fail(r, first, repo, diff_base)
         if docs is not None and diagrams:
             check_sequence_diagrams(r, docs, repo)
         if docs is not None and design_docs:
             check_design_docs(r, docs, repo)
+        if docs is not None and retros:
+            check_retrospectives(r, docs, repo)
 
 
 def git_root(path):

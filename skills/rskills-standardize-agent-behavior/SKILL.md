@@ -81,6 +81,17 @@ During `brainstorming`, a small change that the conversation fully settled gets 
 
 Opted-in repos get `R-design-doc` warnings on new or modified specs that lack one of the three sections. Brainstorming still lays out the approaches and asks for approval before anything is built. With both rules, a spec that is written also needs `## Sequence diagram`.
 
+## Opt-in retrospective memory rule
+
+Offer this optional addition the same way as the sequence diagram rule: under the `Plans and Specs` heading, after showing the text and getting approval, and skipped when the marker is already present.
+
+````markdown
+<!-- rskills:superpowers-retrospectives -->
+When a plan's Status becomes IMPLEMENTED, append `## Retrospective` to the plan: what worked, what didn't work (required; write "Nothing notable" only if true), and gotchas, in under 150 words. Record facts about the system only; personal preferences and local-machine quirks belong in your own harness memory. Never include secrets, tokens, or customer data. In Orca, the coordinator writes it once, after every task passes review. Before writing a new plan, search `docs/superpowers/plans/` for `## Retrospective` sections whose plan's `Files:` touch the same service or folder first, then folders that changed together with it in past plans, then shared folders such as `libs/` or `infra/`. Read at most three, and none if none match. Note each one's date; older advice may be stale.
+````
+
+Opted-in repos get `R-retrospective` warnings on new or modified plans marked IMPLEMENTED that lack `## Retrospective`. The check looks for the heading only; read the first few retrospectives yourself to judge their quality. Recall needs no tool: the agent searches the plans itself.
+
 ## Install missing workflow skills
 
 Use these installation and verification steps for all six supported agents. Check the affected agent's plugin or skill list when available. A session's list only confirms availability for that agent. If you cannot inspect that list, report session discovery as unverified and offer installation if the user confirms the dependency is missing. A global audit requires `rtk` on `PATH` and a Ponytail plugin or global skill file for each Claude Code or Codex installation in scope. Repository-only audits skip these checks.

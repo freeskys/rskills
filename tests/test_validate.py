@@ -40,6 +40,7 @@ ROUTING = "## Skill routing\n\n" + OWNERS + "\n## Plan execution (Orca)\n\n" + O
 STATUS_RULE = "## Plans and Specs — Status Tags\n\nrules\n"
 DIAGRAM_RULE = "<!-- rskills:superpowers-sequence-diagrams -->"
 DESIGN_DOC_RULE = "<!-- rskills:superpowers-minimal-design-docs -->"
+RETRO_RULE = "<!-- rskills:superpowers-retrospectives -->"
 DIAGRAM = "## Sequence diagram\n\n```mermaid\nsequenceDiagram\n    A->>B: Request\n```\n"
 
 
@@ -611,6 +612,29 @@ class ValidateTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         warnings = {line.split()[2] for line in out.splitlines() if line.startswith("WARN  R-design-doc")}
         self.assertEqual(warnings, {"docs/superpowers/specs/no-design.md", "docs/superpowers/specs/fenced.md"}, out)
+
+    def test_retrospective_check_is_opt_in(self):
+        write(self.repo / "docs/superpowers/plans/done.md", "# Done\n> **Status: IMPLEMENTED.**\n")
+        code, out = self.run_validate("--repo-only")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("R-retrospective", out)
+
+    def test_retrospective_checks_changed_implemented_plans_only(self):
+        write(self.repo / "AGENTS.md", f"# AGENTS.md\n\n{STATUS_RULE}\n{RETRO_RULE}\n")
+        write(self.repo / "docs/superpowers/plans/old.md", "# Old\n> **Status: IMPLEMENTED.**\n")
+        self.git("add", ".")
+        self.git("commit", "-qm", "Baseline")
+        done = "# Plan\n> **Status: IMPLEMENTED.**\n\nSteps.\n"
+        retro = "\n## Retrospective\n\nWhat didn't work: nothing notable.\n"
+        write(self.repo / "docs/superpowers/plans/no-retro.md", done)
+        write(self.repo / "docs/superpowers/plans/with-retro.md", done + retro)
+        write(self.repo / "docs/superpowers/plans/fenced.md", done + f"```markdown{retro}```\n")
+        write(self.repo / "docs/superpowers/plans/in-progress.md", "# Plan\n> **Status: IN PROGRESS.**\n")
+        write(self.repo / "docs/superpowers/specs/spec.md", done)
+        code, out = self.run_validate("--repo-only")
+        self.assertEqual(code, 0, out)
+        warnings = {line.split()[2] for line in out.splitlines() if line.startswith("WARN  R-retrospective")}
+        self.assertEqual(warnings, {"docs/superpowers/plans/no-retro.md", "docs/superpowers/plans/fenced.md"}, out)
 
 
 if __name__ == "__main__":

@@ -88,6 +88,14 @@ Ask the agent to add the minimal design doc rule to `AGENTS.md` under `Plans and
 
 Then a small change that the conversation fully settled gets no spec and no plan: it is built directly once you approve the design in the conversation. Any other spec holds only a status line, `## Goal`, `## Approaches`, and `## Design`. Opted-in repos get `R-design-doc` warnings on new or modified specs missing one of them.
 
+## Retrospective memory (opt-in)
+
+Ask the agent to add the retrospective memory rule to `AGENTS.md` under `Plans and Specs`.
+
+Then each plan that reaches `IMPLEMENTED` gets a short `## Retrospective`: what worked, what didn't, and gotchas, under 150 words, system facts only and never secrets. In Orca the coordinator writes it once, after every task passes review. Before writing a new plan, the agent reads at most three earlier retrospectives from plans that touched the same folders, and none if none match. The plans are the memory, so it is committed, reviewed, and shared with the team. There is no tool, database, or background worker.
+
+Opted-in repos get `R-retrospective` warnings on new or modified `IMPLEMENTED` plans without that section, against `HEAD` by default or `--diff-base REV`.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
