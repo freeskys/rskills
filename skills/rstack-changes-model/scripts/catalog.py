@@ -46,7 +46,7 @@ HARNESSES = (
 
 
 def default_cache_path() -> Path:
-    return Path.home() / ".cache" / "rskills" / "harness-catalog.json"
+    return Path.home() / ".cache" / "rstack" / "harness-catalog.json"
 
 
 def model_option(

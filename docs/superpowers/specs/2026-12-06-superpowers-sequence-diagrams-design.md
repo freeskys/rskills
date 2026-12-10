@@ -7,15 +7,15 @@ When Obra Superpowers writes a spec or implementation plan in an adopting reposi
 
 ## Approaches
 
-- **Install a project instruction through the existing rskills setup.** This is the agreed approach. It gives both Superpowers skills the same authoring rule and works with the project instructions that adopting repos already maintain.
+- **Install a project instruction through the existing rstack setup.** This is the agreed approach. It gives both Superpowers skills the same authoring rule and works with the project instructions that adopting repos already maintain.
 - **Ship a standalone companion skill.** This keeps the diagram instructions reusable, but automatic generation would still depend on the agent choosing the skill at the right point.
 - **Inject the instruction through a plugin hook.** This could activate the rule at session start, with additional integration and verification for each agent.
 
 ## Activation and authoring
 
-Build and ship the feature in this `rskills` repository. Keep development and testing inside this checkout, using temporary repositories to exercise adoption. Applying the rule to a real target repository is a separate action initiated from that repository.
+Build and ship the feature in this `rstack` repository. Keep development and testing inside this checkout, using temporary repositories to exercise adoption. Applying the rule to a real target repository is a separate action initiated from that repository.
 
-The base `rskills-standardize-agent-behavior` skill offers to add the rule to the target repository’s `AGENTS.md` under `Plans and Specs` during setup. The Orca variant inherits the same rule. Preserve existing project instructions and make repeated setup safe. Installing the skill makes this setup available. Applying the rule activates it in that repository.
+The base `rstack-standardize-agent-behavior` skill offers to add the rule to the target repository’s `AGENTS.md` under `Plans and Specs` during setup. The Orca variant inherits the same rule. Preserve existing project instructions and make repeated setup safe. Installing the skill makes this setup available. Applying the rule activates it in that repository.
 
 - **Specs.** `brainstorming` includes a `## Sequence diagram` section before handing the written spec to the user for approval. Show the proposed runtime interactions, including an important failure or retry path when relevant.
 - **Plans.** `writing-plans` includes the same section before self-review and handoff. Show implementation task dependencies and handoffs. For Orca plans, derive those dependencies from `Consumes` and `Produces`, and show review gates where the workflow requires them.
@@ -28,10 +28,10 @@ Obra retains ownership of the two authoring stages. Apply the rule when those sk
 ```mermaid
 sequenceDiagram
     actor User
-    participant Setup as rskills setup
+    participant Setup as rstack setup
     participant Rules as Project AGENTS.md
     participant SP as Obra Superpowers
-    participant Audit as rskills validator
+    participant Audit as rstack validator
     User->>Setup: Apply the diagram rule in this repo
     Setup->>Rules: Save the authoring rule
     User->>SP: Start a design

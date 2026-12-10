@@ -41,7 +41,7 @@ STAGE_OWNERS = {
 }
 ORCA_STAGE_OWNERS = {**STAGE_OWNERS, "Execute a plan with 2+ tasks": ("Orca orchestration",)}
 TABLE_DELIMITER = re.compile(r":?-+:?")
-MODEL_SOURCE = "rskills-changes-model"  # owns the Planning, Execution, and Review defaults
+MODEL_SOURCE = "rstack-changes-model"  # owns the Planning, Execution, and Review defaults
 # Repo skills that shadow a superpowers stage owner or change the agent's voice.
 CLASHING_SKILLS = {
     "tdd-workflow", "security-review", "verification-loop", "code-review",
@@ -54,10 +54,10 @@ POINTER_MAX_LINES = 20
 CURSORRULES_MAX_LINES = 5
 STATUS_LINE = re.compile(r"^> \*\*Status: (NOT IMPLEMENTED|IN PROGRESS|IMPLEMENTED)\.\*\*")
 SUPERPOWERS_DOC_DIRS = tuple(Path("docs/superpowers") / name for name in ("plans", "specs"))
-DIAGRAM_RULE = "<!-- rskills:superpowers-sequence-diagrams -->"
-DESIGN_DOC_RULE = "<!-- rskills:superpowers-minimal-design-docs -->"
+DIAGRAM_RULE = "<!-- rstack:superpowers-sequence-diagrams -->"
+DESIGN_DOC_RULE = "<!-- rstack:superpowers-minimal-design-docs -->"
 DESIGN_DOC_SECTIONS = ("Goal", "Approaches", "Design")
-RETRO_RULE = "<!-- rskills:superpowers-retrospectives -->"
+RETRO_RULE = "<!-- rstack:superpowers-retrospectives -->"
 WORKFLOW_MODELS = "## Workflow models"
 REVIEW_FOLLOWS = "A Review without a row follows Execution"
 # Harnesses whose models all come from one vendor; OpenCode, Pi, and Kilo Code route to many.
@@ -524,7 +524,7 @@ def workflow_models_problems(text):
         f"AGENTS.md: update the '{WORKFLOW_MODELS}' intro; a Review without a row follows Execution"]
     harness = {cells[0]: cells[1] for line in text.splitlines()
                if len(cells := table_cells(line)) >= 2 and cells[0] in ("Execution", "Review")}
-    # shortcut: needs both rows saved; the default Execution lives in rskills-changes-model, not here.
+    # shortcut: needs both rows saved; the default Execution lives in rstack-changes-model, not here.
     vendors = [HARNESS_VENDORS.get(harness.get(role)) for role in ("Execution", "Review")]
     if vendors[0] and vendors[0] == vendors[1]:
         problems.append(f"AGENTS.md: the Review row uses the same vendor as Execution ({vendors[0]}); "
@@ -544,7 +544,7 @@ def repo_checks(r, repo, diff_base=None):
         models = section(live_markdown(agents_md), WORKFLOW_MODELS)
         if models is not None:
             r.check("R-workflow-models", workflow_models_problems(models),
-                    "Workflow models rows follow the rskills-changes-model rules", level="WARN")
+                    "Workflow models rows follow the rstack-changes-model rules", level="WARN")
 
     problems = []
     for name in POINTER_FILES:

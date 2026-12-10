@@ -42,7 +42,7 @@ sequenceDiagram
 
 ## Task 1: Validate each selected model table
 
-**Files:** `skills/rskills-standardize-agent-behavior/scripts/validate.py`, `tests/test_validate.py`.
+**Files:** `skills/rstack-standardize-agent-behavior/scripts/validate.py`, `tests/test_validate.py`.
 
 **Interfaces:** Consumes the existing routing file model tables. Produces local rows validated per selected agent before comparing both tables.
 
@@ -53,7 +53,7 @@ sequenceDiagram
 
 ## Task 2: Document runtime and launch compatibility
 
-**Files:** `README.md`, `skills/rskills-standardize-agent-behavior-with-orca/SKILL.md`, `skills/rskills-changes-model/SKILL.md`.
+**Files:** `README.md`, `skills/rstack-standardize-agent-behavior-with-orca/SKILL.md`, `skills/rstack-changes-model/SKILL.md`.
 
 **Interfaces:** Consumes the official Orca skill-loading and launch contract. Produces copy-ready preflight and model-selection instructions.
 
@@ -66,3 +66,11 @@ sequenceDiagram
 
 - [x] Update the matching Orca coordinator sections in `~/.codex/AGENTS.md` and `~/.claude/CLAUDE.md` to gate dependents before prerequisites start, require an explicit review pass, integrate the reviewed commit, and use a checkout containing it before releasing the dependent. Keep the user’s existing routing and pairing.
 - [x] Integrate reviewed changes, run the full suite, and arrange whole-change review. Leave the user's branch changes uncommitted.
+
+## Retrospective
+
+**Worked:** splitting the validator and docs fixes into separate tasks let them run in parallel; the full suite (58 tests) and the repo audit passed before integration.
+
+**Didn't work:** the first validator change compared Orca model tables before checking that each table was well formed, so it needed a follow-up fix (6a2c206, "check each Orca model table before comparing them").
+
+**Gotchas:** model tables may omit outer pipes, so a missing or reordered header must still be reported. Written retroactively on 2026-12-10 from the plan and git history.

@@ -3,10 +3,10 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SKILL = (ROOT / "skills/rskills-changes-model/SKILL.md").read_text()
+SKILL = (ROOT / "skills/rstack-changes-model/SKILL.md").read_text()
 README = (ROOT / "README.md").read_text()
-BASE = (ROOT / "skills/rskills-standardize-agent-behavior/SKILL.md").read_text()
-ORCA = (ROOT / "skills/rskills-standardize-agent-behavior-with-orca/SKILL.md").read_text()
+BASE = (ROOT / "skills/rstack-standardize-agent-behavior/SKILL.md").read_text()
+ORCA = (ROOT / "skills/rstack-standardize-agent-behavior-with-orca/SKILL.md").read_text()
 
 
 class ChangesModelSkillTest(unittest.TestCase):
@@ -27,26 +27,26 @@ class ChangesModelSkillTest(unittest.TestCase):
         section = README.split("## Standardize agent behavior", 1)[1].split("## ", 1)[0]
         self.assertIn("set up, add, or change", section)
         self.assertIn("Grok Build", section)
-        self.assertIn("/rskills-changes-model", section)
+        self.assertIn("/rstack-changes-model", section)
         self.assertNotIn("## Choose models for each role", README)
 
     def test_setup_prompt_can_preselect_models(self):
         quick_start = README.split("## Quick start", 1)[1].split("## ", 1)[0]
         self.assertIn("Models: Planning claude/claude-opus-5-5/medium", quick_start)
         self.assertIn("If a Models line is present", quick_start)
-        self.assertIn("rskills-changes-model", quick_start)
+        self.assertIn("rstack-changes-model", quick_start)
         self.assertIn("already names a role's harness and model", SKILL)
         self.assertIn("skip steps 1 and 2 for that role", SKILL)
 
     def test_audit_skill_routes_setup_requests_to_the_selector(self):
         self.assertIn("set up, add, or change", BASE)
-        self.assertIn("rskills-changes-model", BASE)
+        self.assertIn("rstack-changes-model", BASE)
 
     def test_preflight_launch_and_review_stay_distinct(self):
         self.assertIn("live runtime readiness separately", README)
         self.assertIn("does not show that the Orca runtime is ready", README)
         self.assertIn("Before the first dispatch", README)
-        self.assertIn("defaults come from `rskills-changes-model`", ORCA)
+        self.assertIn("defaults come from `rstack-changes-model`", ORCA)
         self.assertNotIn("tier table", ORCA + README)
         self.assertIn("does not check that any model can launch", ORCA)
         self.assertIn("there is no requested value to match", ORCA)
@@ -90,7 +90,7 @@ class ChangesModelSkillTest(unittest.TestCase):
 
     def test_catalog_loads_once_and_caches_the_next_run(self):
         self.assertIn("scripts/catalog.py", SKILL)
-        self.assertIn("~/.cache/rskills/harness-catalog.json", SKILL)
+        self.assertIn("~/.cache/rstack/harness-catalog.json", SKILL)
         self.assertIn("Do not query a catalog again while the user is choosing", SKILL)
         self.assertIn("--refresh", SKILL)
         self.assertIn("in parallel", SKILL)

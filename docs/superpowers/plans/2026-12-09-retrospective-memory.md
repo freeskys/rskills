@@ -6,13 +6,13 @@
 
 **Goal:** Add an opt-in rule that makes each IMPLEMENTED plan end with a short `## Retrospective` and makes new plans read a few earlier ones.
 
-**Architecture:** The plans are the memory. A rule in `SKILL.md` carries the marker `<!-- rskills:superpowers-retrospectives -->`; the validator's `R-retrospective` WARN reuses the changed-docs logic of `R-sequence-diagram` and `R-design-doc`. No script, dependency, or tool is added.
+**Architecture:** The plans are the memory. A rule in `SKILL.md` carries the marker `<!-- rstack:superpowers-retrospectives -->`; the validator's `R-retrospective` WARN reuses the changed-docs logic of `R-sequence-diagram` and `R-design-doc`. No script, dependency, or tool is added.
 
 **Spec:** The request that started this branch (no spec file; the conversation settled the design).
 
 ## Global Constraints
 
-- Marker: `<!-- rskills:superpowers-retrospectives -->`. Check level: WARN. Active only when the marker is a line of `AGENTS.md`.
+- Marker: `<!-- rstack:superpowers-retrospectives -->`. Check level: WARN. Active only when the marker is a line of `AGENTS.md`.
 - Retrospective: `## Retrospective`, under 150 words, sections what worked, what didn't work (required), gotchas. System facts only, never secrets.
 - Recall: read at most 3, none if none match; order is same folder, co-changed folders, then `libs/` or `infra/`; note each one's date.
 - In Orca the coordinator writes the retrospective once, after all tasks pass review.
@@ -28,9 +28,9 @@
 ### Task 1: Rule, check, tests, docs
 
 **Files:**
-- Modify: `skills/rskills-standardize-agent-behavior/scripts/validate.py` (`check_retrospectives`, `repo_checks`)
+- Modify: `skills/rstack-standardize-agent-behavior/scripts/validate.py` (`check_retrospectives`, `repo_checks`)
 - Modify: `tests/test_validate.py`
-- Modify: `skills/rskills-standardize-agent-behavior/SKILL.md` (section "Opt-in retrospective memory rule")
+- Modify: `skills/rstack-standardize-agent-behavior/SKILL.md` (section "Opt-in retrospective memory rule")
 - Modify: `README.md` (section "Retrospective memory (opt-in)")
 - Create: `.gitignore` (`__pycache__/`)
 

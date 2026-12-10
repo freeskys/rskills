@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPT = ROOT / "skills/rskills-changes-model/scripts/catalog.py"
+SCRIPT = ROOT / "skills/rstack-changes-model/scripts/catalog.py"
 
 
 def ids(models):

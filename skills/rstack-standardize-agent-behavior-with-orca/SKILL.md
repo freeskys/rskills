@@ -1,11 +1,11 @@
 ---
-name: rskills-standardize-agent-behavior-with-orca
-description: Use when the user selects rskills-standardize-agent-behavior-with-orca or explicitly asks to include Orca orchestration in their Superpowers and repository workflow audit.
+name: rstack-standardize-agent-behavior-with-orca
+description: Use when the user selects rstack-standardize-agent-behavior-with-orca or explicitly asks to include Orca orchestration in their Superpowers and repository workflow audit.
 ---
 
 # Standardize agent behavior with Orca
 
-From the directory containing this skill, look for `../rskills-standardize-agent-behavior/SKILL.md`. If the two skills are installed in different locations, find `rskills-standardize-agent-behavior` in the agent's skill list. Follow the base skill's workflow defaults, reporting, and installation guidance. If the base skill is missing, offer to install both variants from the rskills repository for the affected agent and wait for approval before installing.
+From the directory containing this skill, look for `../rstack-standardize-agent-behavior/SKILL.md`. If the two skills are installed in different locations, find `rstack-standardize-agent-behavior` in the agent's skill list. Follow the base skill's workflow defaults, reporting, and installation guidance. If the base skill is missing, offer to install both variants from the rstack repository for the affected agent and wait for approval before installing.
 
 From the current workspace, run the base skill's bundled validator with `--with-orca`.
 
@@ -13,13 +13,13 @@ From the current workspace, run the base skill's bundled validator with `--with-
 python3 "<base-skill-directory>/scripts/validate.py" --repo . --with-orca
 ```
 
-If the validator rejects `--with-orca`, ask the user to update both skills from the rskills repository and retry.
+If the validator rejects `--with-orca`, ask the user to update both skills from the rstack repository and retry.
 
-Run this command once for both sets of checks. The Orca workflow guidance applies when invoked from Claude Code, Codex, OpenCode, Antigravity, Pi, or Kilo Code. The automated Orca checks inspect the saved Claude Code and Codex setup for the multi-task plan execution owner, Orca plan execution sections, each of which must say role defaults come from `rskills-changes-model` and hold no model table of its own, and the `orca-cli` and `orchestration` skills. In OpenCode, Antigravity, Pi, and Kilo Code, confirm the skills through the affected agent's discovery when available and report that separately. Keep `--with-orca` when applying the base skill's scope options or rerunning after approved fixes.
+Run this command once for both sets of checks. The Orca workflow guidance applies when invoked from Claude Code, Codex, OpenCode, Antigravity, Pi, or Kilo Code. The automated Orca checks inspect the saved Claude Code and Codex setup for the multi-task plan execution owner, Orca plan execution sections, each of which must say role defaults come from `rstack-changes-model` and hold no model table of its own, and the `orca-cli` and `orchestration` skills. In OpenCode, Antigravity, Pi, and Kilo Code, confirm the skills through the affected agent's discovery when available and report that separately. Keep `--with-orca` when applying the base skill's scope options or rerunning after approved fixes.
 
 ## Apply model choices in Orca
 
-Role defaults come from `rskills-changes-model`, the single source for harness, model, and effort. The static audit only checks that each Orca section points there. It does not check that any model can launch. The coordinator applies repository model overrides from `## Workflow models` in `AGENTS.md` when resolving the three roles. To set up, add, or change an override, invoke `rskills-changes-model` in the target repository. That skill asks for the whole set in one call. Do not re-check a role while the user is still choosing.
+Role defaults come from `rstack-changes-model`, the single source for harness, model, and effort. The static audit only checks that each Orca section points there. It does not check that any model can launch. The coordinator applies repository model overrides from `## Workflow models` in `AGENTS.md` when resolving the three roles. To set up, add, or change an override, invoke `rstack-changes-model` in the target repository. That skill asks for the whole set in one call. Do not re-check a role while the user is still choosing.
 
 Use the resolved Planning model for the interactive coordinator. For implementation and review, pass each role's harness and model to the Orca worker launch, including the selected effort when explicit. If the launch path cannot apply a saved model or effort, stop and ask the user. Never drop or substitute it on your own. When the user approves launching with no override, start a fresh dispatch that omits both `--model` and `--effort`. `--retry-of` can inherit the prior model and effort. Apply the Review choice to both per-task and whole-branch review, following any independent-vendor rule in the active workflow.
 
@@ -50,7 +50,7 @@ Reading and starting use different flags. A local start takes `--environment loc
 
 Resolve the effective Planning, Execution, and Review choices first. On each host used by those roles, run `rtk --version` and verify that the selected agents can discover the required skills. Run the bundled validator with `--with-orca --global-only` on a host that uses both Claude Code and Codex. For other pairings, or roles split across hosts, run `--with-orca --global-only --agent <id>` for the selected agents on their hosts. Report coverage gaps and check live skill discovery for any agent whose settings the validator cannot inspect.
 
-Before each worker role's first dispatch, apply the Orca launch check in `rskills-changes-model` to its saved harness, model, effort, execution host, and worktree mode. Recheck when any of those change. Launch compatibility includes `orchestration.worker-launch-preferences.v1` on the Run home and any paired execution server. A ready runtime without it is still ready but cannot take an override. Report catalog availability, launch compatibility, and a successful launch separately.
+Before each worker role's first dispatch, apply the Orca launch check in `rstack-changes-model` to its saved harness, model, effort, execution host, and worktree mode. Recheck when any of those change. Launch compatibility includes `orchestration.worker-launch-preferences.v1` on the Run home and any paired execution server. A ready runtime without it is still ready but cannot take an override. Report catalog availability, launch compatibility, and a successful launch separately.
 
 After each `worker-start`, compare `launch.requested` with `launch.effective` in its receipt (`--full --json`). If an explicit model or effort is absent from the effective options or differs, report it and ask the user before relying on that worker or dispatching more with that choice. For an approved no-override launch, report the effective values; there is no requested value to match.
 

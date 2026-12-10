@@ -1,6 +1,6 @@
 # AGENTS.md
 
-rskills is a set of agent skills that standardize coding-agent behavior across harnesses. Skills live in `skills/`, their tests in `tests/`, and plans and specs in `docs/superpowers/`.
+rstack is a set of agent skills that standardize coding-agent behavior across harnesses. Skills live in `skills/`, their tests in `tests/`, and plans and specs in `docs/superpowers/`.
 
 ## Testing
 
@@ -10,5 +10,5 @@ Run `python3 -m unittest discover -s tests`.
 
 Every plan and spec in `docs/superpowers/` has `> **Status: NOT IMPLEMENTED.**`, `> **Status: IN PROGRESS.**` or `> **Status: IMPLEMENTED.**` directly under its title.
 
-<!-- rskills:superpowers-retrospectives -->
+<!-- rstack:superpowers-retrospectives -->
 When a plan's Status becomes IMPLEMENTED, append `## Retrospective` to the plan: what worked, what didn't work (required; write "Nothing notable" only if true), and gotchas, in under 150 words. Record facts about the system only; personal preferences and local-machine quirks belong in your own harness memory. Never include secrets, tokens, or customer data. In Orca, the coordinator writes it once, after every task passes review. Before writing a new plan, search `docs/superpowers/plans/` for `## Retrospective` sections whose plan's `Files:` touch the same service or folder first, then folders that changed together with it in past plans, then shared folders such as `libs/` or `infra/`. Read at most three, and none if none match. Note each one's date; older advice may be stale.

@@ -1,11 +1,11 @@
 # Superpowers sequence diagrams implementation plan
 > **Status: IMPLEMENTED.**
 
-> **Execution:** Orca produced the initial authoring rule. After Claude reached its usage limit, the user directed implementation to continue in the current `rskills` checkout. Task 2 consumes the repository rule defined by Task 1.
+> **Execution:** Orca produced the initial authoring rule. After Claude reached its usage limit, the user directed implementation to continue in the current `rstack` checkout. Task 2 consumes the repository rule defined by Task 1.
 
 **Goal:** Generate an inline Mermaid sequence diagram when Obra Superpowers writes a spec or plan in an opted-in repository.
 
-**Architecture:** The base rskills setup offers a copy-ready `AGENTS.md` rule, which the Orca variant inherits. The bundled validator checks the required section in new and updated documents when the project rule is enabled.
+**Architecture:** The base rstack setup offers a copy-ready `AGENTS.md` rule, which the Orca variant inherits. The bundled validator checks the required section in new and updated documents when the project rule is enabled.
 
 **Tech stack:** Markdown, Mermaid, Python standard library, Git, and `unittest`.
 
@@ -13,7 +13,7 @@
 
 ## Global Constraints
 
-- Ship changes in this `rskills` checkout. Use temporary adopting repositories and test fixtures. Real repositories and user-level settings are outside this implementation.
+- Ship changes in this `rstack` checkout. Use temporary adopting repositories and test fixtures. Real repositories and user-level settings are outside this implementation.
 - Preserve Obra ownership of `brainstorming` and `writing-plans`, existing approval points, and the choice of when to write a document.
 - Use inline Mermaid with no rendering dependency or extra skill invocation during authoring.
 - Each saved doc has a `## Sequence diagram` section containing a fenced `mermaid` sequence diagram or `Omitted: <specific reason>`.
@@ -44,16 +44,16 @@ sequenceDiagram
     C->>C: Run regression tests and authoring checks
 ```
 
-### Task 1 — Add the project rule to rskills setup
+### Task 1 — Add the project rule to rstack setup
 
 **Files**
 
-- Modify `skills/rskills-standardize-agent-behavior/SKILL.md` and `README.md`. The Orca skill already follows the base skill’s guidance.
+- Modify `skills/rstack-standardize-agent-behavior/SKILL.md` and `README.md`. The Orca skill already follows the base skill’s guidance.
 
 **Interfaces**
 
 - **Consumes:** Existing base and Orca setup guidance.
-- **Produces:** An opt-in snippet containing the standalone marker `<!-- rskills:superpowers-sequence-diagrams -->` under the repo’s `Plans and Specs` heading, and the `## Sequence diagram` / `Omitted:` document convention.
+- **Produces:** An opt-in snippet containing the standalone marker `<!-- rstack:superpowers-sequence-diagrams -->` under the repo’s `Plans and Specs` heading, and the `## Sequence diagram` / `Omitted:` document convention.
 
 - [x] **Record the baseline.** Confirm the existing setup instructions provide no diagram rule. In a temporary Git repo, prepare `AGENTS.md` with an existing `Plans and Specs` section and unrelated instructions, and `CLAUDE.md` pointing to it. Save the fixture’s original contents for comparison.
 - [x] **Add the setup change.** Extend the base skill’s existing propose-and-apply flow to offer the exact snippet. Insert it under the existing `Plans and Specs` heading, or create that section when absent. Use the standalone marker to skip an already-installed rule. The snippet tells `brainstorming` to generate the runtime sequence before presenting the spec and `writing-plans` to generate task handoffs before plan self-review. Specify that Orca plans derive the sequence from `Consumes` and `Produces` and include applicable review gates. Include the one-line exception and the two example cases in the spec. Document activation and document expectations in the README.
@@ -63,7 +63,7 @@ sequenceDiagram
 
 **Files**
 
-- Modify `skills/rskills-standardize-agent-behavior/scripts/validate.py` and `tests/test_validate.py`.
+- Modify `skills/rstack-standardize-agent-behavior/scripts/validate.py` and `tests/test_validate.py`.
 - The coordinator updates `README.md` during integration to document the audit warning and revision option.
 
 **Interfaces**
@@ -82,3 +82,11 @@ sequenceDiagram
 - [x] Run `python3 -m unittest discover -s tests` and `git diff --check` after integration. Confirm the example spec and this plan each contain their own sequence diagram.
 
 All 41 unit tests passed. In separate temporary repositories, Codex generated a runtime diagram in a spec, included task handoffs and a review gate in an Orca-style plan, and used a specific omission reason in a documentation-only spec. All three documents passed the sequence diagram audit. The independent Claude review was unavailable because of its weekly usage limit.
+
+## Retrospective
+
+**Worked:** the opt-in marker plus a validator WARN gave a rule teams can adopt per repo, and the same changed-docs logic later served the design-doc and retrospective rules.
+
+**Didn't work:** Claude reached its usage limit partway, so Orca produced only the authoring rule and the rest was finished inline in the checkout; the handoff between the two relied on Task 2 reading Task 1's rule from the repository.
+
+**Gotchas:** the validator checks the section exists, not that the diagram is accurate. Written retroactively on 2026-12-10 from the plan and git history.

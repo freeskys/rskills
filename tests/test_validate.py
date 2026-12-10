@@ -1,4 +1,4 @@
-"""Tests for skills/rskills-standardize-agent-behavior/scripts/validate.py.
+"""Tests for skills/rstack-standardize-agent-behavior/scripts/validate.py.
 
 Each test builds a home and a repo that follow the approach, breaks one
 thing, and checks that exactly the expected check fails.
@@ -13,7 +13,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parents[1] / "skills/rskills-standardize-agent-behavior/scripts/validate.py"
+SCRIPT = Path(__file__).resolve().parents[1] / "skills/rstack-standardize-agent-behavior/scripts/validate.py"
 
 ROLE_TABLE = """| Role | Harness | Model | Effort |
 |---|---|---|---|
@@ -35,12 +35,12 @@ OWNERS = """| Stage | Owner |
 | Security review | `security-reviewer` |
 | Explore code | CodeGraph |
 """
-ORCA_POINTER = "Role models: the repo's `## Workflow models` rows, then the `rskills-changes-model` defaults.\n"
+ORCA_POINTER = "Role models: the repo's `## Workflow models` rows, then the `rstack-changes-model` defaults.\n"
 ROUTING = "## Skill routing\n\n" + OWNERS + "\n## Plan execution (Orca)\n\n" + ORCA_POINTER
 STATUS_RULE = "## Plans and Specs — Status Tags\n\nrules\n"
-DIAGRAM_RULE = "<!-- rskills:superpowers-sequence-diagrams -->"
-DESIGN_DOC_RULE = "<!-- rskills:superpowers-minimal-design-docs -->"
-RETRO_RULE = "<!-- rskills:superpowers-retrospectives -->"
+DIAGRAM_RULE = "<!-- rstack:superpowers-sequence-diagrams -->"
+DESIGN_DOC_RULE = "<!-- rstack:superpowers-minimal-design-docs -->"
+RETRO_RULE = "<!-- rstack:superpowers-retrospectives -->"
 DIAGRAM = "## Sequence diagram\n\n```mermaid\nsequenceDiagram\n    A->>B: Request\n```\n"
 
 
@@ -223,8 +223,8 @@ class ValidateTest(unittest.TestCase):
         self.assert_fails("G-codex-routing")
 
     def test_orca_section_must_point_at_changes_model(self):
-        no_pointer = "the Orca section must say role models come from rskills-changes-model"
-        table = "remove the role model table; role defaults live in rskills-changes-model"
+        no_pointer = "the Orca section must say role models come from rstack-changes-model"
+        table = "remove the role model table; role defaults live in rstack-changes-model"
         routing = ROUTING.replace(ORCA_POINTER, "")
         broken = {
             "no pointer": (routing, (no_pointer,)),
@@ -279,7 +279,7 @@ class ValidateTest(unittest.TestCase):
                       ("--agent", "opencode", "--with-orca")):
             with self.subTest(flags=flags):
                 _, out = self.run_validate("--global-only", *flags)
-                self.assertNotIn("rskills-changes-model", out)
+                self.assertNotIn("rstack-changes-model", out)
 
     def test_orca_owner_drift(self):
         write(self.home / ".codex/AGENTS.md", ROUTING.replace("Orca orchestration", "Local execution"))
@@ -559,7 +559,7 @@ class ValidateTest(unittest.TestCase):
 
     def test_workflow_models_section(self):
         intro = ("Use these repository model overrides for the corresponding roles. Roles without a row use the "
-                 "`rskills-changes-model` defaults. A Review without a row follows Execution: the plan tier of a "
+                 "`rstack-changes-model` defaults. A Review without a row follows Execution: the plan tier of a "
                  "different vendor. Resolve them before starting or delegating work.\n\n")
         old_intro = ("Use these repository model overrides for the corresponding roles. Roles without a row inherit "
                      "the workflow defaults. Resolve them before starting or delegating work.\n\n")
@@ -568,7 +568,7 @@ class ValidateTest(unittest.TestCase):
         cases = {
             "current intro": (intro + head + "| Planning | claude | `claude-opus-5-5` | `medium` |\n", set()),
             "old intro": (old_intro + head + "| Planning | claude | `claude-opus-5-5` | `medium` |\n", {"intro"}),
-            # The default Execution lives in rskills-changes-model; the validator keeps no copy of it.
+            # The default Execution lives in rstack-changes-model; the validator keeps no copy of it.
             "review without saved execution": (intro + head + review_claude, set()),
             "review same vendor as saved execution": (
                 intro + head + "| Execution | codex | `gpt-6-luna` | `medium` |\n| Review | codex | `gpt-6.2-sol` | `medium` |\n",

@@ -1,6 +1,6 @@
 ---
-name: rskills-changes-model
-description: Use when the user invokes /rskills-changes-model or asks to set up, add, or change the harness, model, or reasoning effort for planning, execution, or review, including Grok or Antigravity Gemini 4 Neon, Carbon, Hydrogen, or Argon.
+name: rstack-changes-model
+description: Use when the user invokes /rstack-changes-model or asks to set up, add, or change the harness, model, or reasoning effort for planning, execution, or review, including Grok or Antigravity Gemini 4 Neon, Carbon, Hydrogen, or Argon.
 ---
 
 # Change workflow models
@@ -53,7 +53,7 @@ python3 "<directory-of-this-skill>/scripts/catalog.py"
 
 The script checks each harness executable and queries the installed catalogs in parallel. It prints one compact JSON snapshot: the defaults above, then each harness's models. A model is listed by ID alone when it supports `medium` or lists no efforts; otherwise its efforts follow. An Orca agent whose list matches its harness shows `same as harness`. Read every later choice from that snapshot. Do not query a catalog again while the user is choosing. Picking a harness, model, or effort is a lookup in the snapshot.
 
-The script caches successful listings at `~/.cache/rskills/harness-catalog.json`. The next run reuses each entry for 24 hours when that executable's path and mtime are unchanged, so detecting the available harnesses and models is a read. A harness that appeared, disappeared, or whose executable changed is the only one queried. Pass `--refresh` when the user asks to reload the catalogs or names a model the snapshot does not list.
+The script caches successful listings at `~/.cache/rstack/harness-catalog.json`. The next run reuses each entry for 24 hours when that executable's path and mtime are unchanged, so detecting the available harnesses and models is a read. A harness that appeared, disappeared, or whose executable changed is the only one queried. Pass `--refresh` when the user asks to reload the catalogs or names a model the snapshot does not list.
 
 Claude models come from Claude Code's local model catalog. The script does not start Claude. If that catalog file is missing, the snapshot marks Claude installed and leaves the model list empty; use the interactive `/model` picker for Claude only. An Orca agent with a note that it does not support `--model` has no list to choose from; save no model override for it.
 
@@ -97,7 +97,7 @@ Distinguish missing harnesses, failed discovery, and successful listings. Mark s
 
 ## Present and save choices
 
-When the request already names a role's harness and model, such as the `Models:` line of the rskills setup prompt, skip steps 1 and 2 for that role and treat it as the selection; an unnamed effort means `medium`, and `follow-execution` means `Follow Execution`. Resolve each name against the snapshot, then run the step 2 checks. Ask only about a role whose harness or model is not listed or whose set fails a check.
+When the request already names a role's harness and model, such as the `Models:` line of the rstack setup prompt, skip steps 1 and 2 for that role and treat it as the selection; an unnamed effort means `medium`, and `follow-execution` means `Follow Execution`. Resolve each name against the snapshot, then run the step 2 checks. Ask only about a role whose harness or model is not listed or whose set fails a check.
 
 1. Run the catalog script above when this session has no snapshot yet. Resolve the current harness, model, and effort for Planning, Execution, and Review before opening the chooser. Ask in one question-tool call, or one numbered message when that tool is unavailable. The options are exactly these four, with the resolved values in place of the example:
 
@@ -119,7 +119,7 @@ Use this table shape. A row's absence means the role uses this skill's default, 
 ```markdown
 ## Workflow models
 
-Use these repository model overrides for the corresponding roles. Roles without a row use the `rskills-changes-model` defaults. A Review without a row follows Execution: the plan tier of a different vendor. Resolve them before starting or delegating work.
+Use these repository model overrides for the corresponding roles. Roles without a row use the `rstack-changes-model` defaults. A Review without a row follows Execution: the plan tier of a different vendor. Resolve them before starting or delegating work.
 
 | Role | Harness | Model | Effort |
 | --- | --- | --- | --- |
